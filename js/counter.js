@@ -42,10 +42,13 @@ export class RepCounter {
     this.activeJointPoint = null;
     this.lastCountedAt = 0;
 
-    // Multi-frame debounce counters & adaptive squat baseline
+    // Multi-frame debounce counters & adaptive baselines
     this.holdFrames = 0;
     this.squatBaselineRatio = null;
     this.squatDropSmoother = new AngleSmoother(0.45);
+    this.calfBaselineY = null;
+    this.holdAccumMs = 0;
+    this.lastHoldTickMs = null;
     this.smoother.reset();
   }
 
@@ -92,6 +95,16 @@ export class RepCounter {
       counted = this._processHighKnee(landmarks, nowMs, safeAspect);
     } else if (mode === 'shoulder_press') {
       counted = this._processShoulderPress(landmarks, nowMs, safeAspect);
+    } else if (mode === 'plank') {
+      counted = this._processPlankHold(landmarks, nowMs, safeAspect);
+    } else if (mode === 'wall_sit') {
+      counted = this._processWallSitHold(landmarks, nowMs, safeAspect);
+    } else if (mode === 'sit_up') {
+      counted = this._processSitUp(landmarks, nowMs, safeAspect);
+    } else if (mode === 'mountain_climber') {
+      counted = this._processMountainClimber(landmarks, nowMs, safeAspect);
+    } else if (mode === 'calf_raise') {
+      counted = this._processCalfRaise(landmarks, nowMs, safeAspect);
     } else {
       counted = this._processAngleExercise(landmarks, nowMs, safeAspect);
     }
@@ -101,9 +114,11 @@ export class RepCounter {
         ? ''
         : mode === 'jumping_jack'
           ? `${Math.round(this.lastMetric * 100)}% open`
-          : mode === 'high_knee'
-            ? `${Math.round(this.lastMetric * 100)}% lift`
-            : `${Math.round(this.lastMetric)}°`;
+          : mode === 'high_knee' || mode === 'mountain_climber'
+            ? `${Math.round(this.lastMetric * 100)}% drive`
+            : mode === 'calf_raise'
+              ? `${Math.round(this.lastMetric * 100)}% lift`
+              : `${Math.round(this.lastMetric)}°`;
 
     return {
       counted,
@@ -322,17 +337,47 @@ export class RepCounter {
 
     const { downAngle, upAngle, cues } = this.exercise;
     this.goodForm = true;
+    let postureCue = '';
+
+    // Real-time posture warnings (non-blocking coaching cues)
+    if (id === 'pushups') {
+      const line = this._bodyLineInfo(landmarks, aspect);
+      if (!line.ok) {
+        this.goodForm = false;
+        postureCue = line.cue;
+      }
+    } else if (id === 'bicep_curls') {
+      const ls = landmarks[LM.LEFT_SHOULDER], le = landmarks[LM.LEFT_ELBOW], lh = landmarks[LM.LEFT_HIP];
+      if (pointVisible(ls, 0.45) && pointVisible(le, 0.45) && pointVisible(lh, 0.45)) {
+        const torso = Math.max(0.1, distance2D(ls, lh, aspect));
+        const drift = Math.abs(le.x - ls.x) * aspect / torso;
+        if (drift > 0.45) {
+          this.goodForm = false;
+          postureCue = 'Pin your elbows closer to your sides!';
+        }
+      }
+    } else if (id === 'squats') {
+      const ls = landmarks[LM.LEFT_SHOULDER], lh = landmarks[LM.LEFT_HIP];
+      if (pointVisible(ls, 0.45) && pointVisible(lh, 0.45)) {
+        const leanX = Math.abs(ls.x - lh.x) * aspect;
+        const leanY = Math.max(0.05, Math.abs(lh.y - ls.y));
+        if (leanX / leanY > 0.92 && angle < 135) {
+          this.goodForm = false;
+          postureCue = 'Keep your chest lifted!';
+        }
+      }
+    }
 
     if (this.phase === 'UP') {
-      this.cue = cues.down;
+      this.cue = postureCue || cues.down;
       const hitBottom = angle <= downAngle || (id === 'squats' && frontSquatDrop && angle <= downAngle + 28);
       if (this._confirm(hitBottom, 2)) {
         this.phase = 'DOWN';
         this.reachedPeak = true;
         this.bestDepth = angle;
-        this.cue = cues.goodDepth;
+        this.cue = postureCue || cues.goodDepth;
         if (!this.currentRepStart) this.currentRepStart = nowMs - 800;
-      } else if (angle < upAngle - 20 && angle > downAngle + 10) {
+      } else if (!postureCue && angle < upAngle - 20 && angle > downAngle + 10) {
         this.goodForm = angle < downAngle + 26;
         this.cue = 'Go a little lower...';
       }
@@ -341,7 +386,7 @@ export class RepCounter {
 
     // phase === 'DOWN'
     if (this.bestDepth === null || angle < this.bestDepth) this.bestDepth = angle;
-    this.cue = cues.up;
+    this.cue = postureCue || cues.up;
 
     if (this._confirm(angle >= upAngle && this.reachedPeak, 2)) {
       this.phase = 'UP';
@@ -512,6 +557,283 @@ export class RepCounter {
       const score = 80 + Math.min(20, (this.bestDepth ?? 0.8) * 20);
       const counted = this._recordRep(nowMs, score);
       if (counted) this.cue = `High knee #${this.count}!`;
+      return counted;
+    }
+    return false;
+  }
+
+  /**
+   * Checks torso straightness (shoulder -> hip -> ankle) for Push-Ups & Plank.
+   */
+  _bodyLineInfo(landmarks, aspect) {
+    const limb = this._blendedLimbAngle(
+      landmarks,
+      LM.LEFT_SHOULDER, LM.LEFT_HIP, LM.LEFT_ANKLE,
+      LM.RIGHT_SHOULDER, LM.RIGHT_HIP, LM.RIGHT_ANKLE,
+      aspect,
+      0.4
+    );
+    if (!limb) return { ok: true, angle: null, point: null, cue: '' };
+    const ang = limb.angle;
+    if (ang < 148) {
+      return { ok: false, angle: ang, point: limb.b, cue: 'Straighten back — align hips!' };
+    }
+    return { ok: true, angle: ang, point: limb.b, cue: '' };
+  }
+
+  /**
+   * Plank Hold Timer — increments count by 1 every full second held in proper straight plank.
+   */
+  _processPlankHold(landmarks, nowMs, aspect) {
+    if (!this._isPushupPosture(landmarks, aspect)) {
+      this.lastHoldTickMs = null;
+      this.goodForm = false;
+      this.cue = 'Get into forearm plank position';
+      return false;
+    }
+    const line = this._bodyLineInfo(landmarks, aspect);
+    const angle = this.smoother.update(line.angle ?? 172);
+    this.lastMetric = angle;
+    this.activeJointPoint = line.point || landmarks[LM.LEFT_HIP];
+
+    if (!line.ok) {
+      this.lastHoldTickMs = null;
+      this.goodForm = false;
+      this.phase = 'FIX FORM';
+      this.cue = line.cue;
+      return false;
+    }
+
+    this.goodForm = true;
+    this.phase = 'HOLDING';
+    this.cue = this.exercise.cues.goodDepth;
+
+    if (this.lastHoldTickMs === null) {
+      this.lastHoldTickMs = nowMs;
+      return false;
+    }
+    const dt = Math.min(250, Math.max(0, nowMs - this.lastHoldTickMs));
+    this.lastHoldTickMs = nowMs;
+    this.holdAccumMs += dt;
+
+    if (this.holdAccumMs >= 1000) {
+      this.holdAccumMs -= 1000;
+      this.count += 1;
+      const formQ = angle >= 165 ? 98 : 88;
+      this.repDurations.push(1.0);
+      this.repScores.push(formQ);
+      this.lastCountedAt = nowMs;
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Wall Sit Hold Timer — increments count by 1 every full second with knees bent 70°–125°.
+   */
+  _processWallSitHold(landmarks, nowMs, aspect) {
+    const limb = this._blendedLimbAngle(
+      landmarks,
+      LM.LEFT_HIP, LM.LEFT_KNEE, LM.LEFT_ANKLE,
+      LM.RIGHT_HIP, LM.RIGHT_KNEE, LM.RIGHT_ANKLE,
+      aspect,
+      0.45
+    );
+    if (!limb) {
+      this.lastHoldTickMs = null;
+      this.goodForm = false;
+      this.cue = 'Keep hips, knees & ankles visible';
+      return false;
+    }
+
+    const angle = this.smoother.update(limb.angle);
+    this.lastMetric = angle;
+    this.activeJointPoint = limb.b;
+
+    if (angle < 65 || angle > 130) {
+      this.lastHoldTickMs = null;
+      this.goodForm = false;
+      this.phase = 'ADJUST';
+      this.cue = angle > 130 ? 'Sink lower toward 90°!' : 'Rise slightly toward 90°!';
+      return false;
+    }
+
+    this.goodForm = true;
+    this.phase = 'HOLDING';
+    this.cue = this.exercise.cues.goodDepth;
+
+    if (this.lastHoldTickMs === null) {
+      this.lastHoldTickMs = nowMs;
+      return false;
+    }
+    const dt = Math.min(250, Math.max(0, nowMs - this.lastHoldTickMs));
+    this.lastHoldTickMs = nowMs;
+    this.holdAccumMs += dt;
+
+    if (this.holdAccumMs >= 1000) {
+      this.holdAccumMs -= 1000;
+      this.count += 1;
+      const formQ = angle >= 80 && angle <= 108 ? 98 : 88;
+      this.repDurations.push(1.0);
+      this.repScores.push(formQ);
+      this.lastCountedAt = nowMs;
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Sit-Ups — tracks shoulder -> hip -> knee curl angle.
+   */
+  _processSitUp(landmarks, nowMs, aspect) {
+    const limb = this._blendedLimbAngle(
+      landmarks,
+      LM.LEFT_SHOULDER, LM.LEFT_HIP, LM.LEFT_KNEE,
+      LM.RIGHT_SHOULDER, LM.RIGHT_HIP, LM.RIGHT_KNEE,
+      aspect,
+      0.44
+    );
+    if (!limb) {
+      this.holdFrames = 0;
+      this.goodForm = false;
+      this.cue = 'Place camera sideways showing torso & knees';
+      return false;
+    }
+
+    const angle = this.smoother.update(limb.angle);
+    this.lastMetric = angle;
+    this.activeJointPoint = limb.b;
+    this.goodForm = true;
+    const { downAngle, upAngle, cues } = this.exercise;
+
+    if (this.phase === 'DOWN') {
+      this.cue = cues.up;
+      if (this._confirm(angle <= downAngle, 2)) {
+        this.phase = 'UP';
+        this.reachedPeak = true;
+        this.bestDepth = angle;
+        this.cue = cues.goodDepth;
+        if (!this.currentRepStart) this.currentRepStart = nowMs - 700;
+      }
+      return false;
+    }
+
+    if (this.bestDepth === null || angle < this.bestDepth) this.bestDepth = angle;
+    this.cue = cues.down;
+    if (this._confirm(angle >= upAngle && this.reachedPeak, 2)) {
+      this.phase = 'DOWN';
+      this.reachedPeak = false;
+      const score = 84 + Math.min(16, Math.max(0, (downAngle - (this.bestDepth ?? downAngle)) * 0.9));
+      const counted = this._recordRep(nowMs, score);
+      if (counted) this.cue = `Sit-up #${this.count}!`;
+      return counted;
+    }
+    return false;
+  }
+
+  /**
+   * Mountain Climbers — plank posture + knee drive proximity to shoulder.
+   */
+  _processMountainClimber(landmarks, nowMs, aspect) {
+    if (!this._isPushupPosture(landmarks, aspect)) {
+      this.holdFrames = 0;
+      this.goodForm = false;
+      this.cue = 'Start in plank position';
+      return false;
+    }
+    const ls = landmarks[LM.LEFT_SHOULDER], rs = landmarks[LM.RIGHT_SHOULDER];
+    const lh = landmarks[LM.LEFT_HIP], rh = landmarks[LM.RIGHT_HIP];
+    const lk = landmarks[LM.LEFT_KNEE], rk = landmarks[LM.RIGHT_KNEE];
+    if ((!pointVisible(lh, 0.4) && !pointVisible(rh, 0.4)) || (!pointVisible(lk, 0.4) && !pointVisible(rk, 0.4))) {
+      this.holdFrames = 0;
+      this.goodForm = false;
+      this.cue = 'Keep full plank & knees in frame';
+      return false;
+    }
+    const sPt = pointVisible(ls, 0.4) ? ls : rs;
+    const hPt = pointVisible(lh, 0.4) ? lh : rh;
+    const torso = Math.max(0.12, distance2D(sPt, hPt, aspect));
+    const dL = pointVisible(lk, 0.4) ? distance2D(lk, sPt, aspect) / torso : 2;
+    const dR = pointVisible(rk, 0.4) ? distance2D(rk, sPt, aspect) / torso : 2;
+    const minDist = Math.min(dL, dR);
+    // 0 = extended back, ~1 = knee driven close to chest
+    const drive = this.smoother.update(Math.max(0, Math.min(1.2, (1.65 - minDist) / 0.85)));
+    this.lastMetric = drive;
+    this.activeJointPoint = dL <= dR ? lk : rk;
+    this.goodForm = true;
+
+    if (this.phase === 'UP' || this.phase === 'OUT') {
+      this.cue = this.exercise.cues.down;
+      if (this._confirm(drive >= 0.72, 2)) {
+        this.phase = 'IN';
+        this.reachedPeak = true;
+        this.bestDepth = drive;
+        this.cue = this.exercise.cues.goodDepth;
+        if (!this.currentRepStart) this.currentRepStart = nowMs - 300;
+      }
+      return false;
+    }
+
+    if (this.bestDepth === null || drive > this.bestDepth) this.bestDepth = drive;
+    this.cue = this.exercise.cues.up;
+    if (this._confirm(drive <= 0.36 && this.reachedPeak, 2)) {
+      this.phase = 'OUT';
+      this.reachedPeak = false;
+      const score = 82 + Math.min(18, (this.bestDepth ?? 0.72) * 18);
+      const counted = this._recordRep(nowMs, score);
+      if (counted) this.cue = `Climber #${this.count}!`;
+      return counted;
+    }
+    return false;
+  }
+
+  /**
+   * Calf Raises — tracks body elevation relative to standing baseline normalized by torso length.
+   */
+  _processCalfRaise(landmarks, nowMs, aspect) {
+    const ls = landmarks[LM.LEFT_SHOULDER], rs = landmarks[LM.RIGHT_SHOULDER];
+    const lh = landmarks[LM.LEFT_HIP], rh = landmarks[LM.RIGHT_HIP];
+    if ((!pointVisible(ls, 0.45) && !pointVisible(rs, 0.45)) || (!pointVisible(lh, 0.45) && !pointVisible(rh, 0.45))) {
+      this.holdFrames = 0;
+      this.goodForm = false;
+      this.cue = 'Stand tall facing the camera';
+      return false;
+    }
+    const sY = pointVisible(ls, 0.45) && pointVisible(rs, 0.45) ? (ls.y + rs.y) / 2 : (ls.y || rs.y);
+    const hY = pointVisible(lh, 0.45) && pointVisible(rh, 0.45) ? (lh.y + rh.y) / 2 : (lh.y || rh.y);
+    const torso = Math.max(0.1, Math.abs(hY - sY));
+    void aspect;
+
+    // Establish resting baseline hip height (largest Y = lowest position)
+    if (this.calfBaselineY === null || (this.phase === 'DOWN' && hY > this.calfBaselineY)) {
+      this.calfBaselineY = this.calfBaselineY === null ? hY : this.calfBaselineY * 0.92 + hY * 0.08;
+    }
+    const liftRaw = Math.max(0, Math.min(1.2, (this.calfBaselineY - hY) / (torso * 0.16)));
+    const lift = this.smoother.update(liftRaw);
+    this.lastMetric = lift;
+    this.activeJointPoint = { x: (lh.x + rh.x) / 2, y: hY };
+    this.goodForm = true;
+
+    if (this.phase === 'DOWN' || this.phase === 'UP') {
+      this.cue = this.exercise.cues.up;
+      if (this._confirm(lift >= 0.72, 2)) {
+        this.phase = 'HIGH';
+        this.reachedPeak = true;
+        this.bestDepth = lift;
+        this.cue = this.exercise.cues.goodDepth;
+        if (!this.currentRepStart) this.currentRepStart = nowMs - 400;
+      }
+      return false;
+    }
+
+    if (this.bestDepth === null || lift > this.bestDepth) this.bestDepth = lift;
+    this.cue = this.exercise.cues.down;
+    if (this._confirm(lift <= 0.3 && this.reachedPeak, 2)) {
+      this.phase = 'DOWN';
+      this.reachedPeak = false;
+      const score = 82 + Math.min(18, (this.bestDepth ?? 0.72) * 18);
+      const counted = this._recordRep(nowMs, score);
+      if (counted) this.cue = `Calf raise #${this.count}!`;
       return counted;
     }
     return false;

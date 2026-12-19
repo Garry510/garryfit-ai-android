@@ -1971,3 +1971,273 @@ code {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* =========================================================================
+ * V2 Features: Routines, Badges, Heatmap, Themes, Rest Timer & Light Mode
+ * ========================================================================= */
+.routines-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.routine-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--shadow);
+}
+.routine-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.routine-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 0.96rem;
+}
+.routine-steps-text {
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.routine-card-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+}
+.routine-card-actions .btn-primary { flex: 1; }
+
+.routine-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 42dvh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.routine-pick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(7, 12, 22, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+.routine-pick-row label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  flex: 1;
+  cursor: pointer;
+}
+.routine-pick-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+}
+.routine-pick-row input[type="number"] {
+  width: 68px;
+  padding: 5px 8px;
+  text-align: center;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.9);
+  color: var(--text);
+  font-size: 16px;
+}
+
+/* 35-Day Heatmap */
+.heatmap-card, .badges-card { margin-bottom: 16px; }
+.heatmap-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+.hm-cell {
+  aspect-ratio: 1 / 1;
+  max-height: 36px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  cursor: pointer;
+  transition: transform 0.14s var(--spring);
+}
+.hm-cell:active { transform: scale(0.9); }
+.hm-l0 { background: rgba(148, 163, 184, 0.08); }
+.hm-l1 { background: color-mix(in srgb, var(--primary) 26%, transparent); }
+.hm-l2 { background: color-mix(in srgb, var(--primary) 48%, transparent); }
+.hm-l3 { background: color-mix(in srgb, var(--primary) 72%, transparent); }
+.hm-l4 { background: var(--primary); }
+.hm-cell.is-selected { outline: 2px solid #f8fafc; outline-offset: 1px; }
+.hm-legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.hm-legend .hm-cell {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+/* Badges */
+.badges-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 9px;
+}
+.badge-tile {
+  padding: 11px 8px;
+  border-radius: 12px;
+  background: rgba(7, 12, 22, 0.5);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  text-align: center;
+  opacity: 0.45;
+  filter: grayscale(0.9);
+  transition: all 0.2s ease;
+}
+.badge-tile.is-unlocked {
+  opacity: 1;
+  filter: none;
+  border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+  background: color-mix(in srgb, var(--primary) 12%, rgba(7, 12, 22, 0.75));
+}
+.badge-emoji { font-size: 1.5rem; display: block; margin-bottom: 3px; }
+.badge-tile strong { display: block; font-size: 0.8rem; }
+.badge-tile span { display: block; font-size: 0.68rem; color: var(--muted); margin-top: 2px; }
+
+/* Profile feature blocks (Theme, Reminder, Backup, Live-Sync) */
+.feature-block {
+  padding: 12px 13px;
+  margin-bottom: 11px;
+  border-radius: 12px;
+  background: rgba(7, 12, 22, 0.45);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+.feature-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.accent-swatches {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+.swatch {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--sw);
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.15s var(--spring);
+}
+.swatch:active { transform: scale(0.9); }
+.swatch.is-active {
+  border-color: #f8fafc;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sw) 45%, transparent);
+}
+.reminder-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+.reminder-row .text-input { width: 132px; }
+
+/* Rest Timer Modal */
+.rest-modal-card {
+  max-width: 390px;
+  text-align: center;
+}
+.rest-modal-card h2 { margin: 8px 0 12px; }
+.rest-ring-wrap {
+  position: relative;
+  width: 170px;
+  height: 170px;
+  margin: 0 auto 16px;
+}
+.rest-big-num {
+  font-size: 3.1rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.rest-actions .btn { width: 100%; }
+
+/* Light Mode Theme Overrides */
+html[data-theme="light"] {
+  --bg: #eef2f7;
+  --bg-elev: #ffffff;
+  --card: rgba(255, 255, 255, 0.94);
+  --card-border: rgba(15, 23, 42, 0.12);
+  --text: #0f172a;
+  --muted: #475569;
+  --shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
+}
+html[data-theme="light"] body {
+  background:
+    radial-gradient(circle at 10% 0%, color-mix(in srgb, var(--primary) 12%, transparent), transparent 40%),
+    var(--bg);
+}
+html[data-theme="light"] .topbar {
+  background: rgba(255, 255, 255, 0.94);
+}
+html[data-theme="light"] .nav-tabs,
+html[data-theme="light"] .feature-block,
+html[data-theme="light"] .offline-box,
+html[data-theme="light"] .ex-target-row,
+html[data-theme="light"] .log-item,
+html[data-theme="light"] .profile-item,
+html[data-theme="light"] .mini-stat-box,
+html[data-theme="light"] .report-stat,
+html[data-theme="light"] .badge-tile,
+html[data-theme="light"] .toggle-list,
+html[data-theme="light"] .modal-card,
+html[data-theme="light"] .select-input,
+html[data-theme="light"] .text-input,
+html[data-theme="light"] .num-input-sm,
+html[data-theme="light"] .routine-pick-row,
+html[data-theme="light"] .profile-chip {
+  background: rgba(241, 245, 249, 0.95);
+  color: #0f172a;
+}
+html[data-theme="light"] .brand-name { color: #0f172a; }
+html[data-theme="light"] .nav-tab.is-active { color: #166534; }
+html[data-theme="light"] .btn-secondary {
+  background: rgba(15, 23, 42, 0.08);
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+html[data-theme="light"] .btn-ghost {
+  color: #334155;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+html[data-theme="light"] .muscle-chip,
+html[data-theme="light"] .field,
+html[data-theme="light"] .form-tip-list {
+  color: #334155;
+}
+html[data-theme="light"] .hm-cell.is-selected { outline-color: #0f172a; }
+html[data-theme="light"] .toast {
+  background: #0f172a;
+  color: #f8fafc;
+}

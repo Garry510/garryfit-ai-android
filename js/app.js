@@ -35,8 +35,26 @@ import {
   getRecentDays,
   getCurrentStreak,
   loadSampleWeekData,
-  exportSessionsToCSV
+  exportSessionsToCSV,
+  exportAllDataJSON,
+  importAllDataJSON
 } from './storage.js';
+import {
+  APP_VERSION,
+  loadRoutines,
+  saveCustomRoutine,
+  deleteCustomRoutine,
+  computeBadges,
+  renderHeatmapHTML,
+  shareWorkoutStoryCard,
+  loadTheme,
+  saveAndApplyTheme,
+  applyTheme,
+  loadReminder,
+  saveReminder,
+  checkDailyReminder,
+  checkForGitHubUpdate
+} from './features.js';
 import { buildSessionReport, renderReportHTML, formatDuration } from './report.js';
 import {
   initAndroidShell,
@@ -72,6 +90,12 @@ const state = {
   // Live tracker runtime
   mode: 'idle', // 'idle' | 'camera' | 'manual'
   freeMode: false, // true = unlimited open count until Stop & Report is pressed
+  activeRoutine: null, // { id, name, restSec, steps, index }
+  lastReport: null,
+  restTimerId: null,
+  restRemainingSec: 0,
+  restTotalSec: 45,
+  restOnDone: null,
   facingMode: 'user', // 'user' (front) | 'environment' (back)
   cameraFit: 'contain', // 'contain' (uncropped widest FOV) | 'cover' (filled)
   wakeLock: null,
@@ -314,8 +338,115 @@ async function refreshOfflineAiBadge() {
   }
 }
 
+function renderRoutinesStrip() {
+  const strip = $('#routinesStrip');
+  if (!strip) return;
+  const routines = loadRoutines();
+  strip.innerHTML = routines
+    .map((r, idx) => {
+      const summary = r.steps
+        .map((st) => {
+          const ex = getExerciseById(st.exerciseId);
+          return `${ex.shortName} ${st.target}${ex.isHold ? 's' : ''}`;
+        })
+        .join(' → ');
+      return `
+        <div class="routine-card" style="--stagger-i:${idx}">
+          <div class="routine-card-top">
+            <div class="routine-title"><span>${r.emoji || '⭐'}</span><span>${r.name}</span></div>
+            <span class="pill-badge pill-muted">${r.restSec}s rest</span>
+          </div>
+          <div class="routine-steps-text">${summary}</div>
+          <div class="routine-card-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-start-routine="${r.id}">Start Routine</button>
+            ${r.isCustom ? `<button type="button" class="btn btn-ghost btn-sm" data-del-routine="${r.id}" title="Delete routine">✕</button>` : ''}
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function startRoutine(routineId) {
+  const r = loadRoutines().find((x) => x.id === routineId);
+  if (!r || !r.steps?.length) return;
+  state.activeRoutine = { ...r, index: 0 };
+  const first = r.steps[0];
+  state.freeMode = false;
+  state.activeExerciseId = first.exerciseId;
+  setExerciseTarget(first.exerciseId, first.target);
+  switchView('live');
+  showToast(`Routine: ${r.name} (1/${r.steps.length})`);
+}
+
+function openRestTimer(seconds = 45, onDone = null) {
+  const modal = $('#restTimerModal');
+  if (!modal) {
+    onDone?.();
+    return;
+  }
+  clearInterval(state.restTimerId);
+  state.restTotalSec = Math.max(5, Number(seconds) || 45);
+  state.restRemainingSec = state.restTotalSec;
+  state.restOnDone = onDone;
+
+  const updateUI = () => {
+    $('#restSecondsLeft').textContent = String(state.restRemainingSec);
+    setRingProgress($('#restRingCircle'), (state.restRemainingSec / state.restTotalSec) * 100, 477.52);
+  };
+  updateUI();
+  modal.classList.remove('is-hidden');
+  backNav?.pushLayer();
+
+  state.restTimerId = setInterval(() => {
+    state.restRemainingSec -= 1;
+    if (state.restRemainingSec > 0 && state.restRemainingSec <= 3) {
+      playCountdownTick();
+      vibrate(35);
+    }
+    if (state.restRemainingSec <= 0) {
+      closeRestTimer(true);
+      return;
+    }
+    updateUI();
+  }, 1000);
+}
+
+function closeRestTimer(completed = false) {
+  clearInterval(state.restTimerId);
+  state.restTimerId = null;
+  $('#restTimerModal')?.classList.add('is-hidden');
+  if (completed) {
+    playGoHorn();
+    vibrate([60, 40, 100]);
+    speak('Rest over! Go!');
+  }
+  const cb = state.restOnDone;
+  state.restOnDone = null;
+  if (completed && cb) cb();
+}
+
+function openRoutineBuilder() {
+  const list = $('#routinePickerList');
+  if (!list) return;
+  list.innerHTML = EXERCISES.map(
+    (ex, idx) => `
+      <div class="routine-pick-row">
+        <label>
+          <input type="checkbox" data-rpick="${ex.id}" ${idx < 3 ? 'checked' : ''} />
+          <span>${ex.name}</span>
+        </label>
+        <input type="number" min="5" max="180" value="${ex.defaultTarget}" data-rtarget="${ex.id}" aria-label="${ex.name} target" />
+      </div>
+    `
+  ).join('');
+  $('#routineModal').classList.remove('is-hidden');
+  backNav?.pushLayer();
+}
+
 /* ---------------- View 1: Today Plan ---------------- */
 function renderTodayView() {
+  renderRoutinesStrip();
   state.sessions = loadSessions();
   const todayKey = toDateKey();
   const summary = getDaySummary(todayKey, state.sessions);
@@ -1124,11 +1255,26 @@ function finishAndShowReport() {
     updateStreakBadge();
   }
 
-  // Find next exercise in list for quick progression
-  const curIdx = EXERCISES.findIndex((item) => item.id === ex.id);
-  const nextEx = EXERCISES[(curIdx + 1) % EXERCISES.length];
+  // Find next exercise (respect active Routine sequence if running)
+  let nextEx = null;
+  let routineCtx = null;
+  if (state.activeRoutine && state.activeRoutine.steps?.length) {
+    const nextIdx = state.activeRoutine.index + 1;
+    if (nextIdx < state.activeRoutine.steps.length) {
+      const nextStep = state.activeRoutine.steps[nextIdx];
+      nextEx = getExerciseById(nextStep.exerciseId);
+      routineCtx = { index: nextIdx, total: state.activeRoutine.steps.length, restSec: state.activeRoutine.restSec || 45 };
+    } else {
+      showToast(`Routine "${state.activeRoutine.name}" complete! 🎉`);
+      state.activeRoutine = null;
+    }
+  } else {
+    const curIdx = EXERCISES.findIndex((item) => item.id === ex.id);
+    nextEx = EXERCISES[(curIdx + 1) % EXERCISES.length];
+  }
 
-  $('#reportModalContent').innerHTML = renderReportHTML(report, nextEx);
+  state.lastReport = report;
+  $('#reportModalContent').innerHTML = renderReportHTML(report, nextEx, routineCtx);
   $('#reportModal').classList.remove('is-hidden');
   backNav?.pushLayer();
   if (completedReps > 0 && (isNewBest || targetReps === 0 || completedReps >= targetReps)) {
@@ -1156,6 +1302,30 @@ function renderHistoryView() {
   $('#allTimeCalories').textContent = `${totalCals.toFixed(0)} kcal`;
   $('#allTimeStreak').textContent = `${streak} day${streak === 1 ? '' : 's'}`;
   $('#historyDatePicker').value = state.selectedHistoryDate;
+
+  // 35-Day Heatmap Calendar
+  const hm = $('#heatmapGrid');
+  if (hm) hm.innerHTML = renderHeatmapHTML(state.sessions, state.selectedHistoryDate);
+
+  // Badges & Milestones
+  const badges = computeBadges(state.sessions, streak);
+  const unlockedCount = badges.filter((b) => b.unlocked).length;
+  const bLine = $('#badgesCountLine');
+  if (bLine) bLine.textContent = `${unlockedCount} of ${badges.length} unlocked`;
+  const bGrid = $('#badgesGrid');
+  if (bGrid) {
+    bGrid.innerHTML = badges
+      .map(
+        (b) => `
+          <div class="badge-tile ${b.unlocked ? 'is-unlocked' : ''}">
+            <span class="badge-emoji">${b.icon}</span>
+            <strong>${b.title}</strong>
+            <span>${b.desc}</span>
+          </div>
+        `
+      )
+      .join('');
+  }
 
   // Weekly chart
   const recent = getRecentDays(7, state.sessions);
@@ -1266,7 +1436,50 @@ function renderSettingsForm() {
   $('#profVibrate').checked = Boolean(p.vibrateEnabled);
   $('#profLiteMode').checked = Boolean(p.liteMode);
   $('#profMirror').checked = Boolean(p.mirrorCamera);
+  syncThemeControls();
+  syncReminderControls();
+  const verEl = $('#appVersionText');
+  if (verEl) verEl.textContent = `v${APP_VERSION}`;
   refreshOfflineAiBadge();
+}
+
+function syncThemeControls() {
+  const theme = loadTheme();
+  const modeBtn = $('#btnToggleThemeMode');
+  if (modeBtn) modeBtn.textContent = theme.mode === 'light' ? 'Dark Mode' : 'Light Mode';
+  $$('#accentSwatches .swatch').forEach((sw) => {
+    sw.classList.toggle('is-active', sw.dataset.accent === theme.accent);
+  });
+}
+
+function syncReminderControls() {
+  const rem = loadReminder();
+  const en = $('#remEnabled');
+  const tm = $('#remTime');
+  if (en) en.checked = Boolean(rem.enabled);
+  if (tm) tm.value = rem.time || '18:30';
+}
+
+async function runUpdateCheck(silent = false) {
+  const statusEl = $('#updateStatusText');
+  const linkEl = $('#linkDownloadUpdate');
+  if (statusEl && !silent) statusEl.textContent = 'Checking GitHub...';
+  const res = await checkForGitHubUpdate();
+  if (res.status === 'update') {
+    if (statusEl) statusEl.textContent = `New version v${res.latest} available! ${res.notes}`;
+    if (linkEl) {
+      linkEl.href = res.apkUrl;
+      linkEl.classList.remove('is-hidden');
+    }
+    showToast(`Update v${res.latest} available on GitHub!`);
+  } else if (res.status === 'latest') {
+    if (statusEl && !silent) statusEl.textContent = `You're up to date (v${res.current}).`;
+    if (linkEl) linkEl.classList.add('is-hidden');
+  } else if (res.status === 'offline' && !silent) {
+    if (statusEl) statusEl.textContent = 'Offline — connect to Wi-Fi to check updates.';
+  } else if (!silent) {
+    if (statusEl) statusEl.textContent = `Version v${res.current} (could not reach GitHub).`;
+  }
 }
 
 /* ---------------- Event Binding ---------------- */
@@ -1420,6 +1633,130 @@ function bindEvents() {
     renderTodayView();
     showToast('Targets reset to defaults');
   });
+
+  // Routines & Builder
+  $('#btnNewRoutine')?.addEventListener('click', openRoutineBuilder);
+  $('#btnCloseRoutineModal')?.addEventListener('click', () => $('#routineModal').classList.add('is-hidden'));
+  $('#routinesStrip')?.addEventListener('click', (e) => {
+    const startBtn = e.target.closest('[data-start-routine]');
+    if (startBtn) {
+      startRoutine(startBtn.dataset.startRoutine);
+      return;
+    }
+    const delBtn = e.target.closest('[data-del-routine]');
+    if (delBtn) {
+      deleteCustomRoutine(delBtn.dataset.delRoutine);
+      renderRoutinesStrip();
+      showToast('Routine removed');
+    }
+  });
+  $('#routineForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const checked = $$('#routinePickerList [data-rpick]:checked');
+    if (checked.length === 0) {
+      showToast('Select at least 1 exercise');
+      return;
+    }
+    const steps = checked.map((cb) => {
+      const id = cb.dataset.rpick;
+      const tEl = $(`#routinePickerList [data-rtarget="${id}"]`);
+      return { exerciseId: id, target: Math.max(5, Math.min(180, Number(tEl?.value) || 10)) };
+    });
+    const created = saveCustomRoutine({
+      name: $('#routineNameInput').value,
+      restSec: $('#routineRestInput').value,
+      steps
+    });
+    $('#routineModal').classList.add('is-hidden');
+    $('#routineForm').reset();
+    renderRoutinesStrip();
+    showToast(`Saved routine: ${created.name}`);
+  });
+
+  // Rest Timer Controls
+  $('#btnSkipRest')?.addEventListener('click', () => closeRestTimer(true));
+  $('#btnRestAdd15')?.addEventListener('click', () => {
+    state.restRemainingSec += 15;
+    state.restTotalSec = Math.max(state.restTotalSec, state.restRemainingSec);
+    $('#restSecondsLeft').textContent = String(state.restRemainingSec);
+  });
+  $$('[data-rest-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sec = Number(btn.dataset.restPreset) || 45;
+      state.restTotalSec = sec;
+      state.restRemainingSec = sec;
+      $$('[data-rest-preset]').forEach((b) => b.classList.toggle('is-active', b === btn));
+      $('#restSecondsLeft').textContent = String(sec);
+    });
+  });
+
+  // Heatmap click -> jump to that date
+  $('#heatmapGrid')?.addEventListener('click', (e) => {
+    const cell = e.target.closest('[data-hm-date]');
+    if (!cell) return;
+    state.selectedHistoryDate = cell.dataset.hmDate;
+    renderHistoryView();
+  });
+
+  // Theme & Accent Color Picker
+  $('#btnToggleThemeMode')?.addEventListener('click', () => {
+    const cur = loadTheme();
+    saveAndApplyTheme({ ...cur, mode: cur.mode === 'light' ? 'dark' : 'light' });
+    syncThemeControls();
+    showToast(`Switched to ${loadTheme().mode} mode`);
+  });
+  $('#accentSwatches')?.addEventListener('click', (e) => {
+    const sw = e.target.closest('[data-accent]');
+    if (!sw) return;
+    const cur = loadTheme();
+    saveAndApplyTheme({ ...cur, accent: sw.dataset.accent });
+    syncThemeControls();
+    showToast(`Accent: ${sw.dataset.accent}`);
+  });
+
+  // Daily Reminder
+  $('#remEnabled')?.addEventListener('change', async (e) => {
+    const rem = loadReminder();
+    rem.enabled = e.target.checked;
+    if (rem.enabled && 'Notification' in window && Notification.permission === 'default') {
+      try { await Notification.requestPermission(); } catch { /* ignore */ }
+    }
+    saveReminder(rem);
+    showToast(rem.enabled ? `Daily reminder set for ${rem.time}` : 'Reminder turned off');
+  });
+  $('#remTime')?.addEventListener('change', (e) => {
+    const rem = loadReminder();
+    rem.time = e.target.value || '18:30';
+    saveReminder(rem);
+    if (rem.enabled) showToast(`Reminder updated to ${rem.time}`);
+  });
+
+  // Full JSON Backup & Restore
+  $('#btnExportJson')?.addEventListener('click', () => {
+    exportAllDataJSON();
+    showToast('Full JSON backup downloaded!');
+  });
+  $('#btnImportJson')?.addEventListener('click', () => $('#importJsonFile')?.click());
+  $('#importJsonFile')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      importAllDataJSON(text);
+      reloadActiveProfileData();
+      applyTheme(loadTheme());
+      renderRoutinesStrip();
+      showToast('Backup restored successfully!');
+    } catch (err) {
+      showToast('Invalid backup JSON file');
+      console.warn(err);
+    } finally {
+      e.target.value = '';
+    }
+  });
+
+  // GitHub Live-Sync Update Checker
+  $('#btnCheckUpdate')?.addEventListener('click', () => runUpdateCheck(false));
 
   // Exercise Grid delegation
   $('#exerciseGrid').addEventListener('click', (e) => {
@@ -1585,16 +1922,47 @@ function bindEvents() {
     const action = actBtn.dataset.action;
     $('#reportModal').classList.add('is-hidden');
 
-    if (action === 'report-retry') {
+    if (action === 'report-share') {
+      if (state.lastReport) {
+        $('#reportModal').classList.remove('is-hidden');
+        shareWorkoutStoryCard(state.lastReport, state.profile.name).then((res) => {
+          showToast(res === 'shared' ? 'Story card shared!' : 'Story card PNG saved!');
+        });
+      }
+      return;
+    } else if (action === 'report-rest') {
+      const secs = Number(actBtn.dataset.restSec) || 45;
+      openRestTimer(secs, () => {
+        if (state.activeRoutine && state.activeRoutine.index + 1 < state.activeRoutine.steps.length) {
+          state.activeRoutine.index += 1;
+          const nextStep = state.activeRoutine.steps[state.activeRoutine.index];
+          state.activeExerciseId = nextStep.exerciseId;
+          setExerciseTarget(nextStep.exerciseId, nextStep.target);
+          syncLiveSelectors();
+          showToast(`Routine ${state.activeRoutine.index + 1}/${state.activeRoutine.steps.length}: ${getExerciseById(nextStep.exerciseId).name}`);
+        }
+      });
+      return;
+    } else if (action === 'report-retry') {
       syncLiveSelectors();
       showToast('Ready for another set!');
     } else if (action === 'report-history') {
       state.selectedHistoryDate = toDateKey();
       switchView('history');
     } else if (action === 'report-next') {
-      state.activeExerciseId = actBtn.dataset.nextId;
-      syncLiveSelectors();
-      showToast(`Switched to ${getExerciseById(state.activeExerciseId).name}`);
+      const nextId = actBtn.dataset.nextId;
+      if (state.activeRoutine && state.activeRoutine.index + 1 < state.activeRoutine.steps.length) {
+        state.activeRoutine.index += 1;
+        const nextStep = state.activeRoutine.steps[state.activeRoutine.index];
+        state.activeExerciseId = nextStep.exerciseId;
+        setExerciseTarget(nextStep.exerciseId, nextStep.target);
+        syncLiveSelectors();
+        openRestTimer(state.activeRoutine.restSec || 45);
+      } else {
+        state.activeExerciseId = nextId;
+        syncLiveSelectors();
+        showToast(`Switched to ${getExerciseById(state.activeExerciseId).name}`);
+      }
     } else {
       renderTodayView();
     }
@@ -1725,7 +2093,16 @@ function maybeShowWelcomeModal() {
 function initAndroidNavigation() {
   backNav = setupBackGesture({
     onBack: () => {
-      // 1. Close Report Modal first
+      // 1. Close Rest Timer or Routine Builder modal
+      if (!$('#restTimerModal')?.classList.contains('is-hidden')) {
+        closeRestTimer(false);
+        return true;
+      }
+      if (!$('#routineModal')?.classList.contains('is-hidden')) {
+        $('#routineModal').classList.add('is-hidden');
+        return true;
+      }
+      // 2. Close Report Modal first
       const reportModal = $('#reportModal');
       if (reportModal && !reportModal.classList.contains('is-hidden')) {
         reportModal.classList.add('is-hidden');
@@ -1777,6 +2154,7 @@ function initAndroidNavigation() {
 }
 
 function init() {
+  applyTheme(loadTheme());
   setSoundEnabled(state.profile.soundEnabled !== false);
   initAndroidShell();
   setupTouchRipples();
@@ -1790,6 +2168,8 @@ function init() {
   setupPWA();
   refreshOfflineAiBadge();
   maybeShowWelcomeModal();
+  setInterval(() => checkDailyReminder((msg) => showToast(msg)), 30000);
+  setTimeout(() => runUpdateCheck(true), 4000);
 }
 
 init();

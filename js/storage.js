@@ -438,3 +438,49 @@ export function exportSessionsToCSV(sessions = loadSessions(), profileName = 'gu
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+/**
+ * Export EVERY GarryFit profile, target, session, routine, theme & reminder as JSON.
+ */
+export function exportAllDataJSON() {
+  const payload = {
+    app: 'GarryFit AI',
+    schemaVersion: 3,
+    exportedAt: new Date().toISOString(),
+    data: {}
+  };
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith('garryfit_')) {
+      payload.data[k] = localStorage.getItem(k);
+    }
+  }
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `garryfit-backup-${toDateKey()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/**
+ * Restore a previously exported GarryFit AI JSON backup safely.
+ */
+export function importAllDataJSON(rawText) {
+  const parsed = JSON.parse(rawText);
+  if (!parsed || typeof parsed.data !== 'object' || parsed.data === null) {
+    throw new Error('Invalid GarryFit backup file.');
+  }
+  let restoredKeys = 0;
+  for (const [k, v] of Object.entries(parsed.data)) {
+    if (k.startsWith('garryfit_') && typeof v === 'string') {
+      localStorage.setItem(k, v);
+      restoredKeys += 1;
+    }
+  }
+  if (restoredKeys === 0) throw new Error('Backup file contained no GarryFit data.');
+  return restoredKeys;
+}

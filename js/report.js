@@ -116,16 +116,17 @@ function buildTempoChartSVG(repDurations, accentColor) {
   `;
 }
 
-export function renderReportHTML(report, nextExercise = null) {
+export function renderReportHTML(report, nextExercise = null, routineCtx = null) {
   const ex = getExerciseById(report.exerciseId);
+  const unit = ex.isHold ? 'sec' : 'reps';
   const isFree = !report.targetReps || report.targetReps <= 0;
   const goalHit = isFree ? report.completedReps > 0 : report.completedReps >= report.targetReps;
   const insight = getCoachingInsight(report);
   const calPerMin = report.durationSec > 0 ? ((report.calories / report.durationSec) * 60).toFixed(1) : '0.0';
   const walkMinutes = Math.max(0.1, report.calories / 4.2).toFixed(1);
   const subtitle = isFree
-    ? `${report.completedReps} reps · Free Count (stopped by you)`
-    : `${report.completedReps} of ${report.targetReps} target reps (${report.completionPct}%)`;
+    ? `${report.completedReps} ${unit} · Free Count (stopped by you)`
+    : `${report.completedReps} of ${report.targetReps} target ${unit} (${report.completionPct}%)`;
 
   return `
     <div class="report-hero ${goalHit ? 'is-complete' : ''}" style="--accent:${ex.accent}">
@@ -207,11 +208,13 @@ export function renderReportHTML(report, nextExercise = null) {
     </div>
 
     <div class="report-actions">
+      <button class="btn btn-secondary" data-action="report-share">📤 Share Card</button>
+      <button class="btn btn-secondary" data-action="report-rest" data-rest-sec="${routineCtx?.restSec || 45}">⏱ Rest ${routineCtx?.restSec || 45}s</button>
       <button class="btn btn-secondary" data-action="report-retry">Do Again</button>
-      <button class="btn btn-secondary" data-action="report-history">View Day-Wise Log</button>
+      <button class="btn btn-secondary" data-action="report-history">Log</button>
       ${
         nextExercise
-          ? `<button class="btn btn-primary" data-action="report-next" data-next-id="${nextExercise.id}">Next: ${nextExercise.name} →</button>`
+          ? `<button class="btn btn-primary" data-action="report-next" data-next-id="${nextExercise.id}">${routineCtx ? `Next (${routineCtx.index + 1}/${routineCtx.total}): ` : 'Next: '}${nextExercise.name} →</button>`
           : `<button class="btn btn-primary" data-action="report-close">Done</button>`
       }
     </div>

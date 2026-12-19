@@ -215,6 +215,153 @@ export const EXERCISES = [
       'Press straight upward without locking out aggressively.',
       'Keep your ribs down and core braced.'
     ]
+  },
+  {
+    id: 'plank',
+    name: 'Plank Hold',
+    shortName: 'Plank',
+    category: 'Core',
+    difficulty: 'Beginner',
+    met: 4.5,
+    calPerRepBase: 0.08, // per second held
+    defaultTarget: 30,
+    targetPresets: [15, 20, 30, 45, 60],
+    isHold: true,
+    unitLabel: 'sec',
+    muscles: ['Core', 'Shoulders', 'Glutes', 'Lower Back'],
+    cameraTip: 'Place phone to your side on the floor so head, shoulders, hips, and ankles form one line.',
+    trackingMode: 'plank',
+    primaryMetric: 'Body Line Angle',
+    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h20"/><path d="M4 18l1-4 12-3 2 2v5"/><circle cx="19.5" cy="10.5" r="1.5" fill="currentColor" stroke="none"/></svg>`,
+    accent: '#06b6d4',
+    cues: {
+      down: 'Hold your body straight & tight',
+      up: 'Stay level — breathe steadily',
+      goodDepth: 'Rock-solid plank! Keep holding!',
+      keepStraight: 'Keep hips in line with shoulders'
+    },
+    formTips: [
+      'Keep head, shoulders, hips, and heels in one straight line.',
+      'Avoid sagging your lower back or piking hips high.',
+      'Breathe slowly and brace your abs the entire hold.'
+    ]
+  },
+  {
+    id: 'wall_sit',
+    name: 'Wall Sit',
+    shortName: 'Wall Sit',
+    category: 'Lower Body',
+    difficulty: 'Intermediate',
+    met: 5.0,
+    calPerRepBase: 0.09, // per second held
+    defaultTarget: 30,
+    targetPresets: [15, 20, 30, 45, 60],
+    isHold: true,
+    unitLabel: 'sec',
+    muscles: ['Quads', 'Glutes', 'Core', 'Calves'],
+    cameraTip: 'Place camera to your side so hips, knees, and ankles are clearly visible.',
+    trackingMode: 'wall_sit',
+    primaryMetric: 'Knee Hold Angle',
+    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3v18"/><circle cx="9.5" cy="5.5" r="1.8"/><path d="M9 8v6h5v6"/><path d="M9 11h5"/></svg>`,
+    accent: '#8b5cf6',
+    cues: {
+      down: 'Bend knees near 90° and hold',
+      up: 'Keep back flat & steady',
+      goodDepth: 'Great wall sit — hold strong!',
+      keepStraight: 'Keep heels firmly planted'
+    },
+    formTips: [
+      'Slide down until thighs are roughly parallel to the floor.',
+      'Press your heels flat into the ground.',
+      'Keep your core tight and breathe evenly.'
+    ]
+  },
+  {
+    id: 'sit_ups',
+    name: 'Sit-Ups',
+    shortName: 'Sit-Ups',
+    category: 'Core',
+    difficulty: 'Beginner',
+    met: 6.0,
+    calPerRepBase: 0.28,
+    defaultTarget: 15,
+    targetPresets: [10, 15, 20, 25, 30],
+    muscles: ['Abs', 'Core', 'Hip Flexors'],
+    cameraTip: 'Place phone to your side at floor level so shoulders, hips, and knees are visible.',
+    trackingMode: 'sit_up',
+    primaryMetric: 'Hip Curl Angle',
+    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h20"/><path d="M5 17l5-5 4 3 4-5 2 8"/><circle cx="6" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>`,
+    accent: '#ec4899',
+    downAngle: 88,
+    upAngle: 128,
+    startPhase: 'DOWN',
+    cues: {
+      down: 'Lower shoulders back smoothly',
+      up: 'Curl chest up toward knees!',
+      goodDepth: 'Full crunch — lower with control!',
+      keepStraight: 'Avoid pulling on your neck'
+    },
+    formTips: [
+      'Keep feet planted firmly on the floor.',
+      'Exhale as you curl your torso up toward your knees.',
+      'Lower slowly without slamming your back down.'
+    ]
+  },
+  {
+    id: 'mountain_climbers',
+    name: 'Mountain Climbers',
+    shortName: 'Climbers',
+    category: 'Cardio',
+    difficulty: 'Intermediate',
+    met: 8.8,
+    calPerRepBase: 0.22,
+    defaultTarget: 20,
+    targetPresets: [10, 15, 20, 30, 40],
+    muscles: ['Core', 'Shoulders', 'Quads', 'Heart'],
+    cameraTip: 'Place phone to your side at floor height showing your full plank and knees.',
+    trackingMode: 'mountain_climber',
+    primaryMetric: 'Knee Drive',
+    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h20"/><path d="M5 18l5-4 4 1 4-5"/><circle cx="19" cy="8.5" r="1.5" fill="currentColor" stroke="none"/><path d="M10 14l2 4"/></svg>`,
+    accent: '#10b981',
+    cues: {
+      down: 'Drive knee toward chest fast',
+      up: 'Switch legs smoothly!',
+      goodDepth: 'Strong drive — switch!',
+      keepStraight: 'Keep hips low & flat'
+    },
+    formTips: [
+      'Hold your shoulders stacked directly over your wrists.',
+      'Drive one knee forward toward your chest, then switch briskly.',
+      'Avoid bouncing your hips up into the air.'
+    ]
+  },
+  {
+    id: 'calf_raises',
+    name: 'Calf Raises',
+    shortName: 'Calves',
+    category: 'Lower Body',
+    difficulty: 'Beginner',
+    met: 3.8,
+    calPerRepBase: 0.14,
+    defaultTarget: 20,
+    targetPresets: [12, 15, 20, 30, 40],
+    muscles: ['Calves', 'Ankles', 'Balance'],
+    cameraTip: 'Stand facing the camera or sideways, 6–7 ft away so your entire body is visible.',
+    trackingMode: 'calf_raise',
+    primaryMetric: 'Heel Lift',
+    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4" r="2"/><path d="M12 6v7l-2 6"/><path d="M12 13l2 6"/><path d="M7 21h10"/></svg>`,
+    accent: '#eab308',
+    cues: {
+      down: 'Lower heels softly to the floor',
+      up: 'Rise high onto your toes!',
+      goodDepth: 'Full squeeze at the top!',
+      keepStraight: 'Keep legs straight & posture tall'
+    },
+    formTips: [
+      'Rise smoothly onto the balls of your feet and pause for 1 second.',
+      'Lower slowly until heels touch the floor.',
+      'Keep your torso tall without swaying.'
+    ]
   }
 ];
 
@@ -233,8 +380,11 @@ export function estimateCalories(exercise, reps, durationSec, weightKg = 70) {
   const minutes = Math.max(0, durationSec / 60);
   // MET-based energy: kcal/min = MET * 3.5 * weightKg / 200
   const metCalories = (exercise.met * 3.5 * safeWeight / 200) * minutes;
-  // Rep-based energy floor/blend so fast or paused reps still feel accurate
+  // Rep/Hold-based energy floor/blend so fast or paused reps still feel accurate
   const repCalories = reps * exercise.calPerRepBase * weightFactor;
+  if (exercise.isHold) {
+    return Math.max(0, Number(((metCalories * 0.65 + repCalories * 0.35)).toFixed(1)));
+  }
   if (reps === 0 && durationSec < 3) return 0;
   const blended = durationSec > 4 ? Math.max(repCalories * 0.85, (metCalories * 0.45 + repCalories * 0.55)) : repCalories;
   return Math.max(0, Number(blended.toFixed(1)));

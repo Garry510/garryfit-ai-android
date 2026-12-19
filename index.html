@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=15" />
+  <link rel="stylesheet" href="./styles.css?v=16" />
 </head>
 <body>
   <div class="app-shell">
@@ -153,8 +153,19 @@
 
         <div class="section-header">
           <div>
-            <h2>Daily Exercise Targets</h2>
-            <p class="muted">Adjust your reps below, then tap <strong>Start Live</strong>.</p>
+            <h2>Guided Workout Routines</h2>
+            <p class="muted">Multi-exercise playlists with auto-rest timer between sets.</p>
+          </div>
+          <div class="section-header-right">
+            <button class="btn btn-secondary btn-sm" id="btnNewRoutine">+ Custom Routine</button>
+          </div>
+        </div>
+        <div class="routines-strip" id="routinesStrip"></div>
+
+        <div class="section-header">
+          <div>
+            <h2>Daily Exercise Targets (12 Exercises)</h2>
+            <p class="muted">Adjust reps or hold seconds below, then tap <strong>Start Live</strong>.</p>
           </div>
           <div class="section-header-right">
             <button class="btn btn-secondary btn-sm" id="btnStartFreeCount" title="Count as many reps as you can until you tap Stop">∞ Free Count</button>
@@ -369,6 +380,35 @@
           </div>
         </div>
 
+        <div class="card heatmap-card">
+          <div class="card-head-row">
+            <div>
+              <h3>35-Day Activity Heatmap</h3>
+              <p class="muted small-text">Tap any square to inspect that day's completed sets</p>
+            </div>
+            <div class="hm-legend">
+              <span>Less</span>
+              <span class="hm-cell hm-l0"></span>
+              <span class="hm-cell hm-l1"></span>
+              <span class="hm-cell hm-l2"></span>
+              <span class="hm-cell hm-l3"></span>
+              <span class="hm-cell hm-l4"></span>
+              <span>More</span>
+            </div>
+          </div>
+          <div class="heatmap-grid" id="heatmapGrid"></div>
+        </div>
+
+        <div class="card badges-card">
+          <div class="card-head-row">
+            <div>
+              <h3>Milestones &amp; Badges</h3>
+              <p class="muted small-text" id="badgesCountLine">0 of 9 unlocked</p>
+            </div>
+          </div>
+          <div class="badges-grid" id="badgesGrid"></div>
+        </div>
+
         <div class="card selected-day-card">
           <div class="card-head-row">
             <div>
@@ -488,7 +528,55 @@
           </div>
 
           <div class="card how-it-works-card">
-            <h2>Offline AI &amp; Mobile Setup</h2>
+            <h2>Theme, Reminders, Backup &amp; Live-Sync</h2>
+
+            <!-- Theme & Accent Color Picker -->
+            <div class="feature-block">
+              <div class="feature-block-head">
+                <strong>Appearance</strong>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnToggleThemeMode">Light Mode</button>
+              </div>
+              <div class="accent-swatches" id="accentSwatches">
+                <button type="button" class="swatch" data-accent="emerald" style="--sw:#22c55e" aria-label="Emerald"></button>
+                <button type="button" class="swatch" data-accent="blue" style="--sw:#38bdf8" aria-label="Blue"></button>
+                <button type="button" class="swatch" data-accent="orange" style="--sw:#f97316" aria-label="Orange"></button>
+                <button type="button" class="swatch" data-accent="purple" style="--sw:#a855f7" aria-label="Purple"></button>
+              </div>
+            </div>
+
+            <!-- Daily Workout Reminder -->
+            <div class="feature-block">
+              <label class="switch-row">
+                <strong>Daily Reminder</strong>
+                <input type="checkbox" id="remEnabled" />
+              </label>
+              <div class="reminder-row">
+                <span class="muted small-text">Remind me at</span>
+                <input type="time" id="remTime" class="text-input" value="18:30" />
+              </div>
+            </div>
+
+            <!-- Backup & Restore JSON -->
+            <div class="feature-block">
+              <strong>Backup &amp; Restore Data</strong>
+              <p class="muted small-text">Save all profiles, routines &amp; logs as one JSON file.</p>
+              <div class="btn-group-inline" style="margin-top:8px">
+                <button type="button" class="btn btn-secondary btn-sm" id="btnExportJson">Export Backup</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnImportJson">Restore Backup</button>
+                <input type="file" id="importJsonFile" accept="application/json,.json" class="sr-only" />
+              </div>
+            </div>
+
+            <!-- GitHub Live-Sync & Updates -->
+            <div class="feature-block">
+              <div class="feature-block-head">
+                <strong>GitHub Live-Sync <span class="muted small-text" id="appVersionText">v2.0.0</span></strong>
+                <button type="button" class="btn btn-primary btn-sm" id="btnCheckUpdate">Check Updates</button>
+              </div>
+              <p class="muted small-text" id="updateStatusText">Checks GitHub for the latest APK &amp; web features.</p>
+              <a href="https://github.com/Garry510/garryfit-ai-android/actions" target="_blank" rel="noopener" class="btn btn-ghost btn-sm is-hidden" id="linkDownloadUpdate" style="margin-top:8px;width:100%">Open Update / Download APK →</a>
+            </div>
+
             <div class="offline-box">
               <div>
                 <strong>Offline AI Status: <span id="offlineAiBadge" class="status-tag-inline">Checking...</span></strong>
@@ -496,20 +584,6 @@
               </div>
               <button type="button" class="btn btn-secondary btn-sm" id="btnCacheOfflineModel">Save AI for Offline</button>
             </div>
-            <ol class="steps-list">
-              <li>
-                <strong>Push to GitHub &amp; Deploy to Netlify</strong>
-                <p>Both GitHub→Netlify and Netlify Drop give free <code>https://</code> links required for phone cameras and PWA install.</p>
-              </li>
-              <li>
-                <strong>Install to Home Screen</strong>
-                <p>Android Chrome: tap <strong>Install</strong>. iPhone Safari: tap <strong>Share → Add to Home Screen</strong>.</p>
-              </li>
-              <li>
-                <strong>100% Offline Ready</strong>
-                <p>Temp Profiles, targets, day-wise logs, reports &amp; Manual Count work offline immediately; cached AI camera works offline too.</p>
-              </li>
-            </ol>
           </div>
         </div>
       </section>
@@ -557,12 +631,62 @@
     </div>
   </div>
 
+  <!-- REST TIMER MODAL -->
+  <div class="modal-backdrop is-hidden" id="restTimerModal" role="dialog" aria-modal="true" aria-label="Rest Timer">
+    <div class="modal-card rest-modal-card">
+      <span class="pill-badge pill-success">Recover Between Sets</span>
+      <h2>Rest Timer</h2>
+      <div class="rest-ring-wrap">
+        <svg class="progress-ring progress-ring-lg" viewBox="0 0 180 180">
+          <circle class="ring-bg" cx="90" cy="90" r="76" />
+          <circle class="ring-fill" id="restRingCircle" cx="90" cy="90" r="76" />
+        </svg>
+        <div class="ring-center">
+          <strong class="rest-big-num" id="restSecondsLeft">45</strong>
+          <span>seconds</span>
+        </div>
+      </div>
+      <div class="preset-row" style="justify-content:center;margin-bottom:14px">
+        <button type="button" class="preset-btn" data-rest-preset="30">30s</button>
+        <button type="button" class="preset-btn is-active" data-rest-preset="45">45s</button>
+        <button type="button" class="preset-btn" data-rest-preset="60">60s</button>
+        <button type="button" class="preset-btn" id="btnRestAdd15">+15s</button>
+      </div>
+      <div class="rest-actions">
+        <button type="button" class="btn btn-primary btn-lg" id="btnSkipRest">Skip Rest &amp; Continue →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CUSTOM ROUTINE BUILDER MODAL -->
+  <div class="modal-backdrop is-hidden" id="routineModal" role="dialog" aria-modal="true" aria-label="Create Custom Routine">
+    <div class="modal-card">
+      <button class="modal-close" id="btnCloseRoutineModal" aria-label="Close">×</button>
+      <h2>Build Custom Routine</h2>
+      <p class="muted small-text">Pick exercises and targets to chain into one guided workout.</p>
+      <form id="routineForm" class="welcome-form">
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Routine Name</span>
+            <input type="text" id="routineNameInput" class="text-input" placeholder="e.g. Quick Evening Burn" maxlength="32" required />
+          </label>
+          <label class="field">
+            <span>Rest (seconds)</span>
+            <input type="number" id="routineRestInput" class="text-input" min="10" max="180" value="45" />
+          </label>
+        </div>
+        <div class="routine-picker-list" id="routinePickerList"></div>
+        <button type="submit" class="btn btn-primary btn-lg">Save Routine</button>
+      </form>
+    </div>
+  </div>
+
   <!-- CELEBRATION CONFETTI LAYER -->
   <canvas id="confettiCanvas" class="confetti-canvas is-hidden" aria-hidden="true"></canvas>
 
   <!-- TOAST -->
   <div class="toast is-hidden" id="toastMsg"></div>
 
-  <script type="module" src="./js/app.js?v=15"></script>
+  <script type="module" src="./js/app.js?v=16"></script>
 </body>
 </html>

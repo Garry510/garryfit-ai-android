@@ -401,7 +401,7 @@ export function drawHumanDemoFigure(ctx, width, height, landmarks, options = {})
 
   if (!landmarks || landmarks.length < 29) return;
 
-  const isSideView = exerciseId === 'pushups' || exerciseId === 'squats' || exerciseId === 'lunges';
+  const isSideView = ['pushups', 'squats', 'lunges', 'plank', 'wall_sit', 'sit_ups', 'mountain_climbers'].includes(exerciseId);
   const hasDumbbells = exerciseId === 'bicep_curls' || exerciseId === 'shoulder_press';
 
   const px = (idx) => ({
@@ -487,8 +487,8 @@ export function drawHumanDemoFigure(ctx, width, height, landmarks, options = {})
 
   // Ground shadow under hips/feet
   const midAnkleX = (la.x + ra.x) / 2;
-  const shadowX = exerciseId === 'pushups' ? (ls.x + la.x) / 2 : midAnkleX;
-  const shadowW = exerciseId === 'pushups' ? width * 0.54 : width * 0.28;
+  const shadowX = ['pushups', 'plank', 'sit_ups', 'mountain_climbers'].includes(exerciseId) ? (ls.x + la.x) / 2 : midAnkleX;
+  const shadowW = ['pushups', 'plank', 'sit_ups', 'mountain_climbers'].includes(exerciseId) ? width * 0.56 : width * 0.28;
   ctx.save();
   ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
   ctx.beginPath();
@@ -832,6 +832,83 @@ export function generateDemoPose(exerciseId, phaseT) {
     set(LM.RIGHT_ELBOW, 0.61, 0.40);
     set(LM.LEFT_WRIST, 0.40, 0.48 - (1 - leftUp) * 0.12);
     set(LM.RIGHT_WRIST, 0.60, 0.48 - leftUp * 0.12);
+  } else if (exerciseId === 'plank') {
+    const breath = wave * 0.01;
+    set(LM.LEFT_ANKLE, 0.23, 0.80);
+    set(LM.RIGHT_ANKLE, 0.23, 0.80);
+    set(LM.LEFT_KNEE, 0.36, 0.72 + breath);
+    set(LM.RIGHT_KNEE, 0.36, 0.72 + breath);
+    set(LM.LEFT_HIP, 0.50, 0.64 + breath);
+    set(LM.RIGHT_HIP, 0.50, 0.64 + breath);
+    set(LM.LEFT_SHOULDER, 0.67, 0.56 + breath);
+    set(LM.RIGHT_SHOULDER, 0.67, 0.56 + breath);
+    set(LM.NOSE, 0.74, 0.51 + breath);
+    set(LM.LEFT_ELBOW, 0.67, 0.79);
+    set(LM.RIGHT_ELBOW, 0.67, 0.79);
+    set(LM.LEFT_WRIST, 0.76, 0.79);
+    set(LM.RIGHT_WRIST, 0.76, 0.79);
+  } else if (exerciseId === 'wall_sit') {
+    const shift = wave * 0.01;
+    set(LM.NOSE, 0.34, 0.33 + shift);
+    set(LM.LEFT_SHOULDER, 0.32, 0.42 + shift);
+    set(LM.RIGHT_SHOULDER, 0.32, 0.42 + shift);
+    set(LM.LEFT_HIP, 0.32, 0.63 + shift);
+    set(LM.RIGHT_HIP, 0.32, 0.63 + shift);
+    set(LM.LEFT_KNEE, 0.52, 0.63 + shift);
+    set(LM.RIGHT_KNEE, 0.52, 0.63 + shift);
+    set(LM.LEFT_ANKLE, 0.52, 0.85);
+    set(LM.RIGHT_ANKLE, 0.52, 0.85);
+    set(LM.LEFT_ELBOW, 0.39, 0.53 + shift);
+    set(LM.RIGHT_ELBOW, 0.39, 0.53 + shift);
+    set(LM.LEFT_WRIST, 0.47, 0.58 + shift);
+    set(LM.RIGHT_WRIST, 0.47, 0.58 + shift);
+  } else if (exerciseId === 'sit_ups') {
+    const curl = wave;
+    const sX = 0.28 + curl * 0.23;
+    const sY = 0.77 - curl * 0.28;
+    set(LM.LEFT_HIP, 0.46, 0.78);
+    set(LM.RIGHT_HIP, 0.46, 0.78);
+    set(LM.LEFT_SHOULDER, sX, sY);
+    set(LM.RIGHT_SHOULDER, sX, sY);
+    set(LM.NOSE, sX + 0.02 - (1 - curl) * 0.06, sY - 0.07);
+    set(LM.LEFT_ELBOW, sX + 0.09, sY - 0.03);
+    set(LM.RIGHT_ELBOW, sX + 0.09, sY - 0.03);
+    set(LM.LEFT_WRIST, sX + 0.14, sY + 0.01);
+    set(LM.RIGHT_WRIST, sX + 0.14, sY + 0.01);
+    set(LM.LEFT_KNEE, 0.61, 0.59);
+    set(LM.RIGHT_KNEE, 0.61, 0.59);
+    set(LM.LEFT_ANKLE, 0.72, 0.82);
+    set(LM.RIGHT_ANKLE, 0.72, 0.82);
+  } else if (exerciseId === 'mountain_climbers') {
+    const drive = wave;
+    set(LM.LEFT_ANKLE, 0.24 + drive * 0.29, 0.81 - drive * 0.12);
+    set(LM.LEFT_KNEE, 0.37 + drive * 0.21, 0.71 - drive * 0.07);
+    set(LM.RIGHT_ANKLE, 0.24, 0.82);
+    set(LM.RIGHT_KNEE, 0.37, 0.72);
+    set(LM.LEFT_HIP, 0.49, 0.61);
+    set(LM.RIGHT_HIP, 0.49, 0.61);
+    set(LM.LEFT_SHOULDER, 0.67, 0.49);
+    set(LM.RIGHT_SHOULDER, 0.67, 0.49);
+    set(LM.NOSE, 0.74, 0.43);
+    set(LM.LEFT_ELBOW, 0.68, 0.66);
+    set(LM.RIGHT_ELBOW, 0.68, 0.66);
+    set(LM.LEFT_WRIST, 0.68, 0.82);
+    set(LM.RIGHT_WRIST, 0.68, 0.82);
+  } else if (exerciseId === 'calf_raises') {
+    const lift = wave * 0.055;
+    set(LM.NOSE, 0.5, 0.20 - lift);
+    set(LM.LEFT_SHOULDER, 0.42, 0.29 - lift);
+    set(LM.RIGHT_SHOULDER, 0.58, 0.29 - lift);
+    set(LM.LEFT_HIP, 0.44, 0.53 - lift);
+    set(LM.RIGHT_HIP, 0.56, 0.53 - lift);
+    set(LM.LEFT_KNEE, 0.44, 0.70 - lift * 0.85);
+    set(LM.RIGHT_KNEE, 0.56, 0.70 - lift * 0.85);
+    set(LM.LEFT_ANKLE, 0.44, 0.85 - lift * 0.7);
+    set(LM.RIGHT_ANKLE, 0.56, 0.85 - lift * 0.7);
+    set(LM.LEFT_ELBOW, 0.38, 0.43 - lift);
+    set(LM.RIGHT_ELBOW, 0.62, 0.43 - lift);
+    set(LM.LEFT_WRIST, 0.38, 0.55 - lift);
+    set(LM.RIGHT_WRIST, 0.62, 0.55 - lift);
   } else {
     // shoulder_press
     const press = wave;
