@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=17" />
+  <link rel="stylesheet" href="./styles.css?v=18" />
 </head>
 <body>
   <div class="app-shell">
@@ -634,6 +634,37 @@
     </div>
   </div>
 
+  <!-- INTERACTIVE EXERCISE DEMO MODAL (watch form for any of the 12 exercises) -->
+  <div class="modal-backdrop is-hidden" id="exerciseDemoModal" role="dialog" aria-modal="true" aria-label="Exercise Form Demo">
+    <div class="modal-card demo-modal-card">
+      <button class="modal-close" id="btnCloseExDemoModal" aria-label="Close demo">×</button>
+      <div class="demo-modal-head">
+        <span class="pill-badge pill-success" id="exDemoCatBadge">Upper Body</span>
+        <span class="pill-badge pill-muted" id="exDemoDiffBadge">Beginner</span>
+      </div>
+      <h2 id="exDemoTitle">Push-Ups</h2>
+      <div class="demo-modal-canvas-wrap" id="exDemoTapArea" title="Tap to Pause / Play">
+        <canvas id="exDemoCanvas" width="360" height="240"></canvas>
+        <span class="intro-phase-pill" id="exDemoPhasePill">HOLD LOW</span>
+        <span class="intro-pause-badge is-hidden" id="exDemoPauseBadge">PAUSED</span>
+      </div>
+      <div class="demo-modal-controls">
+        <button type="button" class="btn btn-ghost btn-sm" id="btnExDemoPrev">‹ Prev</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnExDemoPause">Pause</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnExDemoSpeed">1x</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnExDemoNext">Next ›</button>
+      </div>
+      <div class="demo-modal-info">
+        <span class="stat-label">Muscles Worked</span>
+        <div class="chip-row" id="exDemoMuscles"></div>
+        <span class="stat-label" style="display:block;margin-top:10px">How to Do It</span>
+        <ul class="form-tip-list" id="exDemoTips" style="margin-top:4px"></ul>
+        <p class="muted small-text" style="margin-top:10px"><strong>Camera Tip:</strong> <span id="exDemoCamTip"></span></p>
+      </div>
+      <button type="button" class="btn btn-primary btn-lg" id="btnExDemoStart" style="width:100%;margin-top:12px">Start This Exercise →</button>
+    </div>
+  </div>
+
   <!-- REST TIMER MODAL -->
   <div class="modal-backdrop is-hidden" id="restTimerModal" role="dialog" aria-modal="true" aria-label="Rest Timer">
     <div class="modal-card rest-modal-card">
@@ -690,6 +721,6 @@
   <!-- TOAST -->
   <div class="toast is-hidden" id="toastMsg"></div>
 
-  <script type="module" src="./js/app.js?v=17"></script>
+  <script type="module" src="./js/app.js?v=18"></script>
 </body>
 </html>

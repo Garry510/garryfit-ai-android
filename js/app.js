@@ -543,6 +543,7 @@ function renderTodayView() {
         </div>
 
         <div class="ex-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-view-demo="${ex.id}" title="Watch animated form demo">Demo</button>
           <button type="button" class="btn btn-primary btn-sm" data-start-ex="${ex.id}">Start Live</button>
         </div>
       </article>
@@ -839,6 +840,97 @@ function runCountdown(onDone) {
   }, 750);
 }
 
+function getDemoPhaseLabel(ex, phaseT) {
+  const isPeak = phaseT > 0.35 && phaseT < 0.65;
+  if (ex.id === 'plank' || ex.id === 'wall_sit') return 'HOLD STEADY';
+  if (ex.id === 'jumping_jacks') return isPeak ? 'OPEN WIDE' : 'CLOSE IN';
+  if (ex.id === 'high_knees') return isPeak ? 'KNEE HIGH' : 'SWITCH LEG';
+  if (ex.id === 'mountain_climbers') return isPeak ? 'DRIVE KNEE' : 'SWITCH LEG';
+  if (ex.id === 'calf_raises') return isPeak ? 'RISE HIGH' : 'LOWER DOWN';
+  if (ex.id === 'sit_ups') return isPeak ? 'CURL UP' : 'LOWER BACK';
+  if (ex.id === 'shoulder_press') return isPeak ? 'PRESS UP' : 'LOWER DOWN';
+  if (ex.id === 'bicep_curls') return isPeak ? 'CURL UP' : 'EXTEND';
+  return isPeak ? 'HOLD LOW' : 'DRIVE UP';
+}
+
+/* ---------------- Standalone Exercise Form Demo Modal ---------------- */
+let exDemoRafId = null;
+let exDemoId = EXERCISES[0].id;
+let exDemoPaused = false;
+let exDemoSpeed = 1;
+let exDemoElapsed = 0;
+let exDemoLastNow = 0;
+
+function stopExerciseDemoModal() {
+  if (exDemoRafId) {
+    cancelAnimationFrame(exDemoRafId);
+    exDemoRafId = null;
+  }
+  $('#exerciseDemoModal')?.classList.add('is-hidden');
+}
+
+function renderExerciseDemoContent(exId) {
+  const ex = getExerciseById(exId);
+  exDemoId = ex.id;
+  exDemoElapsed = 0;
+  exDemoPaused = false;
+  exDemoLastNow = performance.now();
+
+  $('#exDemoCatBadge').textContent = ex.category;
+  $('#exDemoDiffBadge').textContent = ex.isHold ? `${ex.difficulty} · Hold` : ex.difficulty;
+  $('#exDemoTitle').textContent = ex.name;
+  $('#exDemoMuscles').innerHTML = ex.muscles.map((m) => `<span class="muscle-chip">${m}</span>`).join('');
+  $('#exDemoTips').innerHTML = ex.formTips.map((t) => `<li>${t}</li>`).join('');
+  $('#exDemoCamTip').textContent = ex.cameraTip;
+  $('#exDemoPauseBadge')?.classList.add('is-hidden');
+  const pBtn = $('#btnExDemoPause');
+  if (pBtn) pBtn.textContent = 'Pause';
+  const sBtn = $('#btnExDemoSpeed');
+  if (sBtn) sBtn.textContent = exDemoSpeed === 1 ? '1x' : '0.6x';
+}
+
+function openExerciseDemoModal(exId) {
+  const modal = $('#exerciseDemoModal');
+  const canvas = $('#exDemoCanvas');
+  if (!modal || !canvas) return;
+  stopExerciseDemoModal();
+  renderExerciseDemoContent(exId);
+  modal.classList.remove('is-hidden');
+  backNav?.pushLayer();
+
+  const ctx = canvas.getContext('2d');
+  const tick = () => {
+    if (modal.classList.contains('is-hidden')) return;
+    const ex = getExerciseById(exDemoId);
+    const now = performance.now();
+    const dt = Math.min(80, Math.max(0, now - exDemoLastNow));
+    exDemoLastNow = now;
+    if (!exDemoPaused) exDemoElapsed += dt * exDemoSpeed;
+
+    const repPeriod = ex.id === 'high_knees' || ex.id === 'jumping_jacks' || ex.id === 'mountain_climbers' ? 1200 : 1900;
+    const phaseT = (exDemoElapsed % repPeriod) / repPeriod;
+    const repNum = ex.isHold ? Math.floor(exDemoElapsed / 1000) : Math.floor(exDemoElapsed / repPeriod);
+    const lm = generateDemoPose(ex.id, phaseT);
+
+    drawHumanDemoFigure(ctx, canvas.width, canvas.height, lm, {
+      accentColor: ex.accent,
+      exerciseId: ex.id,
+      phaseT,
+      demoReps: repNum
+    });
+    const pill = $('#exDemoPhasePill');
+    if (pill) pill.textContent = getDemoPhaseLabel(ex, phaseT);
+    exDemoRafId = requestAnimationFrame(tick);
+  };
+  exDemoRafId = requestAnimationFrame(tick);
+}
+
+function stepExerciseDemo(delta) {
+  const idx = EXERCISES.findIndex((x) => x.id === exDemoId);
+  const next = EXERCISES[(idx + delta + EXERCISES.length) % EXERCISES.length];
+  renderExerciseDemoContent(next.id);
+}
+
 function stopIntroDemoOverlay() {
   if (state.introDemoRafId) {
     cancelAnimationFrame(state.introDemoRafId);
@@ -962,12 +1054,7 @@ function playIntroDemoOverlay(ex, durationMs = 5200) {
       });
 
       if (phaseEl) {
-        const isPeak = phaseT > 0.35 && phaseT < 0.65;
-        if (ex.id === 'jumping_jacks') phaseEl.textContent = isPeak ? 'OPEN WIDE' : 'CLOSE IN';
-        else if (ex.id === 'high_knees') phaseEl.textContent = isPeak ? 'KNEE HIGH' : 'SWITCH LEG';
-        else if (ex.id === 'shoulder_press') phaseEl.textContent = isPeak ? 'PRESS UP' : 'LOWER DOWN';
-        else if (ex.id === 'bicep_curls') phaseEl.textContent = isPeak ? 'CURL UP' : 'EXTEND';
-        else phaseEl.textContent = isPeak ? 'HOLD LOW' : 'DRIVE UP';
+        phaseEl.textContent = getDemoPhaseLabel(ex, phaseT);
       }
 
       if (!paused && elapsedCountdown >= durationMs) {
@@ -1817,6 +1904,12 @@ function bindEvents() {
       return;
     }
 
+    const demoBtn = e.target.closest('[data-view-demo]');
+    if (demoBtn) {
+      openExerciseDemoModal(demoBtn.dataset.viewDemo);
+      return;
+    }
+
     const startBtn = e.target.closest('[data-start-ex]');
     if (startBtn) {
       state.activeExerciseId = startBtn.dataset.startEx;
@@ -1830,6 +1923,33 @@ function bindEvents() {
     if (!inp) return;
     setExerciseTarget(inp.dataset.targetInput, inp.value);
     renderTodayView();
+  });
+
+  // Exercise Form Demo Modal Controls
+  const toggleExDemoPause = () => {
+    exDemoPaused = !exDemoPaused;
+    $('#exDemoPauseBadge')?.classList.toggle('is-hidden', !exDemoPaused);
+    $('#btnExDemoPause').textContent = exDemoPaused ? 'Play' : 'Pause';
+    if (!exDemoPaused) exDemoLastNow = performance.now();
+  };
+  $('#btnCloseExDemoModal')?.addEventListener('click', stopExerciseDemoModal);
+  $('#exerciseDemoModal')?.addEventListener('click', (e) => {
+    if (e.target === $('#exerciseDemoModal')) stopExerciseDemoModal();
+  });
+  $('#exDemoTapArea')?.addEventListener('click', toggleExDemoPause);
+  $('#btnExDemoPause')?.addEventListener('click', toggleExDemoPause);
+  $('#btnExDemoSpeed')?.addEventListener('click', () => {
+    exDemoSpeed = exDemoSpeed === 1 ? 0.6 : 1;
+    $('#btnExDemoSpeed').textContent = exDemoSpeed === 1 ? '1x' : '0.6x';
+  });
+  $('#btnExDemoPrev')?.addEventListener('click', () => stepExerciseDemo(-1));
+  $('#btnExDemoNext')?.addEventListener('click', () => stepExerciseDemo(1));
+  $('#btnExDemoStart')?.addEventListener('click', () => {
+    const chosenId = exDemoId;
+    stopExerciseDemoModal();
+    state.freeMode = false;
+    state.activeExerciseId = chosenId;
+    switchView('live');
   });
 
   // Live Tracker Controls
@@ -2148,7 +2268,11 @@ function maybeShowWelcomeModal() {
 function initAndroidNavigation() {
   backNav = setupBackGesture({
     onBack: () => {
-      // 1. Close Rest Timer or Routine Builder modal
+      // 1. Close Exercise Demo, Rest Timer, or Routine Builder modal
+      if (!$('#exerciseDemoModal')?.classList.contains('is-hidden')) {
+        stopExerciseDemoModal();
+        return true;
+      }
       if (!$('#restTimerModal')?.classList.contains('is-hidden')) {
         closeRestTimer(false);
         return true;

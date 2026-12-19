@@ -2241,3 +2241,52 @@ html[data-theme="light"] .toast {
   background: #0f172a;
   color: #f8fafc;
 }
+
+/* Standalone Exercise Form Demo Modal */
+.demo-modal-card {
+  max-width: 470px;
+}
+.demo-modal-head {
+  display: flex;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+.demo-modal-card h2 {
+  font-size: 1.38rem;
+  margin-bottom: 10px;
+}
+.demo-modal-canvas-wrap {
+  position: relative;
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: #080f1c;
+  cursor: pointer;
+}
+#exDemoCanvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+}
+.demo-modal-controls {
+  display: grid;
+  grid-template-columns: 0.9fr 1fr 0.75fr 0.9fr;
+  gap: 7px;
+  margin: 11px 0 12px;
+}
+.demo-modal-controls .btn {
+  padding: 7px 6px;
+  font-size: 0.8rem;
+  min-height: 40px;
+}
+.demo-modal-info {
+  background: rgba(7, 12, 22, 0.45);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 12px;
+  padding: 12px;
+}
+html[data-theme="light"] .demo-modal-info {
+  background: rgba(241, 245, 249, 0.92);
+}
