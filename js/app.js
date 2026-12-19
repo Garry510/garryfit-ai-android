@@ -66,13 +66,23 @@ import {
   setSoundEnabled,
   unlockAudio,
   playTap,
+  playSaveSuccess,
   playCountdownTick,
   playGoHorn,
+  playDepthTick,
+  playFormWarning,
   playRepPing,
+  playHoldTick,
+  playHalfwayCue,
+  playFinalStretch,
   playMilestone,
   playVictoryFanfare,
+  playBadgeUnlock,
+  playRestTick,
+  playRestOver,
   playStopChime,
-  playTestSound
+  playTestSound,
+  playTestCheer
 } from './sound.js';
 
 const VIEW_ORDER = ['today', 'live', 'history', 'settings'];
@@ -111,6 +121,7 @@ const state = {
   elapsedSec: 0,
   lastVideoTime: -1,
   lastDetectMs: 0,
+  lastObservedPhase: '',
   introDemoRafId: null,
   introDemoCancel: null,
   cameraRunId: 0,
@@ -401,7 +412,7 @@ function openRestTimer(seconds = 45, onDone = null) {
   state.restTimerId = setInterval(() => {
     state.restRemainingSec -= 1;
     if (state.restRemainingSec > 0 && state.restRemainingSec <= 3) {
-      playCountdownTick();
+      playRestTick();
       vibrate(35);
     }
     if (state.restRemainingSec <= 0) {
@@ -417,7 +428,7 @@ function closeRestTimer(completed = false) {
   state.restTimerId = null;
   $('#restTimerModal')?.classList.add('is-hidden');
   if (completed) {
-    playGoHorn();
+    playRestOver();
     vibrate([60, 40, 100]);
     speak('Rest over! Go!');
   }
@@ -744,27 +755,33 @@ function launchConfetti() {
 }
 
 function onRepCounted(count) {
+  const ex = getExerciseById(state.activeExerciseId);
   const target = Math.max(1, Number($('#liveTargetInput').value) || 10);
+  const isHold = Boolean(ex.isHold);
   triggerRepFlash(count);
   updateLiveHUD();
 
   if (!state.freeMode && count >= target) {
-    playVictoryFanfare();
+    // Full stadium cheer + applause plays in finishAndShowReport (so epic PR cheer stacks cleanly)
     vibrate([80, 60, 140]);
-    speak(`Target reached! ${count} completed. Great job!`);
-    setTimeout(() => finishAndShowReport(), 450);
+    speak(`Target reached! ${count} ${isHold ? 'seconds' : 'completed'}. Great job!`);
+    setTimeout(() => finishAndShowReport(), 400);
   } else if (!state.freeMode) {
     const left = target - count;
+    const halfway = Math.floor(target / 2);
     vibrate(45);
-    if (target >= 8 && count === Math.floor(target / 2)) {
-      playMilestone();
-      speak(`${count}! Halfway there!`);
-    } else if (left === 1) {
-      playRepPing(count, target);
-      speak('Last one!');
+    if (target >= 6 && count === halfway) {
+      playHalfwayCue();
+      speak(isHold ? 'Halfway! Keep holding!' : `${count}! Halfway there!`);
+    } else if (left === 1 && target >= 4) {
+      playFinalStretch(true);
+      speak(isHold ? 'One second!' : 'Last one!');
     } else if (left === 3 && target >= 8) {
-      playMilestone();
-      speak(`${count}! Three left!`);
+      playFinalStretch(false);
+      speak(isHold ? 'Three seconds left!' : `${count}! Three left!`);
+    } else if (isHold) {
+      playHoldTick(count, target);
+      if (count % 5 === 0 || left <= 5) speak(String(count));
     } else {
       playRepPing(count, target);
       speak(String(count));
@@ -772,7 +789,9 @@ function onRepCounted(count) {
   } else if (count > 0 && count % 10 === 0) {
     playMilestone();
     vibrate([60, 40, 80]);
-    speak(`${count} reps! Keep going!`);
+    speak(`${count} ${isHold ? 'seconds' : 'reps'}! Keep going!`);
+  } else if (isHold) {
+    playHoldTick(count, 0);
   } else {
     playRepPing(count, 0);
     vibrate(45);
@@ -798,13 +817,13 @@ function runCountdown(onDone) {
   let n = 3;
   overlay.classList.remove('is-hidden');
   numEl.textContent = String(n);
-  playCountdownTick();
+  playCountdownTick(n);
 
   const iv = setInterval(() => {
     n -= 1;
     if (n > 0) {
       numEl.textContent = String(n);
-      playCountdownTick();
+      playCountdownTick(n);
     } else {
       clearInterval(iv);
       numEl.textContent = 'GO!';
@@ -1159,6 +1178,16 @@ async function startCameraTracking() {
           videoRect
         });
         updateLiveHUD(out.metricText, out.phase, out.cue, out.goodForm);
+        // Eyes-free audio feedback: depth-reached soft tick & rate-limited posture warning
+        if (out.phase !== state.lastObservedPhase) {
+          if (['DOWN', 'OPEN', 'HIGH', 'IN'].includes(out.phase) && !ex.isHold && !out.counted) {
+            playDepthTick();
+          }
+          state.lastObservedPhase = out.phase;
+        }
+        if (!out.goodForm && out.phase !== 'READY' && landmarks) {
+          playFormWarning();
+        }
         if (out.counted) onRepCounted(out.count);
       } else {
         drawPoseOverlay(ctx, width, height, landmarks, {
@@ -1236,6 +1265,9 @@ function finishAndShowReport() {
     isNewBest
   });
 
+  const prevSessions = state.sessions;
+  const prevUnlocked = computeBadges(prevSessions, getCurrentStreak(prevSessions)).filter((b) => b.unlocked).length;
+
   if (completedReps > 0) {
     addSession({
       exerciseId: report.exerciseId,
@@ -1253,6 +1285,20 @@ function finishAndShowReport() {
     });
     state.sessions = loadSessions();
     updateStreakBadge();
+  }
+
+  const newUnlocked = computeBadges(state.sessions, getCurrentStreak(state.sessions)).filter((b) => b.unlocked).length;
+  const routineFinished = Boolean(state.activeRoutine && state.activeRoutine.index + 1 >= state.activeRoutine.steps?.length);
+
+  // Cheering, applause & badge unlock sounds!
+  if (completedReps > 0 && (isNewBest || routineFinished || targetReps === 0 || completedReps >= targetReps)) {
+    playVictoryFanfare(isNewBest || routineFinished);
+  }
+  if (newUnlocked > prevUnlocked) {
+    setTimeout(() => {
+      playBadgeUnlock();
+      showToast('New badge unlocked! Check Log tab 🏆');
+    }, 650);
   }
 
   // Find next exercise (respect active Routine sequence if running)
@@ -1670,6 +1716,7 @@ function bindEvents() {
     $('#routineModal').classList.add('is-hidden');
     $('#routineForm').reset();
     renderRoutinesStrip();
+    playSaveSuccess();
     showToast(`Saved routine: ${created.name}`);
   });
 
@@ -2032,7 +2079,14 @@ function bindEvents() {
   $('#btnTestSound')?.addEventListener('click', () => {
     setSoundEnabled(true);
     playTestSound();
-    showToast('Playing test chime!');
+    showToast('Playing counting + halfway chime!');
+  });
+
+  $('#btnTestCheer')?.addEventListener('click', () => {
+    setSoundEnabled(true);
+    playTestCheer();
+    launchConfetti();
+    showToast('Victory cheer & applause!');
   });
 
   $('#profSound')?.addEventListener('change', (e) => {
@@ -2062,6 +2116,7 @@ function bindEvents() {
     const editLabel = $('#editingProfileLabel');
     if (editLabel) editLabel.textContent = state.profile.name || 'Guest';
     renderTodayView();
+    playSaveSuccess();
     showToast('Profile saved');
   });
 }
