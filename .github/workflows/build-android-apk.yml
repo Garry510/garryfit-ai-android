@@ -37,8 +37,10 @@ jobs:
       - name: Install Capacitor dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Prepare web assets (./www)
-        run: npm run build:www
+      - name: Prepare & minify web assets (./www)
+        run: |
+          npm run build:www
+          npx --yes esbuild www/js/*.js --minify --format=esm --outdir=www/js --allow-overwrite || true
 
       - name: Generate Android project & sync
         run: |
@@ -70,8 +72,8 @@ jobs:
           </resources>
           XML
 
-          # Generate crisp splash logo for drawable folders
-          for spec in "drawable:320" "drawable-port-mdpi:320" "drawable-port-hdpi:480" "drawable-port-xhdpi:640" "drawable-port-xxhdpi:960" "drawable-port-xxxhdpi:1280" "drawable-land-mdpi:320" "drawable-land-hdpi:480" "drawable-land-xhdpi:640" "drawable-land-xxhdpi:960" "drawable-land-xxxhdpi:1280"; do
+          # Generate compact splash logo for drawable folders (CENTER_INSIDE needs no bloated 1280px PNGs)
+          for spec in "drawable:288" "drawable-port-mdpi:240" "drawable-port-hdpi:288" "drawable-port-xhdpi:360" "drawable-port-xxhdpi:420" "drawable-port-xxxhdpi:480" "drawable-land-mdpi:220" "drawable-land-hdpi:260" "drawable-land-xhdpi:320" "drawable-land-xxhdpi:380" "drawable-land-xxxhdpi:420"; do
             IFS=":" read -r dir px <<< "$spec"
             if [ -d "$RES/$dir" ]; then
               rsvg-convert -w "$px" -h "$px" icons/icon.svg -o "$RES/$dir/splash.png"

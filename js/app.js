@@ -1206,7 +1206,7 @@ async function startCameraTracking() {
   // Run the quick exercise demo OVER the open camera while AI model loads in parallel
   const modelPromise = loadPoseLandmarker((msg) => {
     setAiStatus(msg, 'is-warn');
-  }).then(
+  }, { preferLite: Boolean(state.profile.liteModel) }).then(
     (landmarker) => ({ ok: true, landmarker }),
     (err) => ({ ok: false, err })
   );
@@ -1570,6 +1570,8 @@ function renderSettingsForm() {
   $('#profSound').checked = Boolean(p.soundEnabled);
   $('#profVibrate').checked = Boolean(p.vibrateEnabled);
   $('#profLiteMode').checked = Boolean(p.liteMode);
+  const lmEl = $('#profLiteModel');
+  if (lmEl) lmEl.checked = Boolean(p.liteModel);
   $('#profMirror').checked = Boolean(p.mirrorCamera);
   syncThemeControls();
   syncReminderControls();
@@ -1714,7 +1716,7 @@ function bindEvents() {
     try {
       await preloadPoseModelForOffline((status) => {
         badge.textContent = status;
-      });
+      }, Boolean(state.profile.liteModel));
       await refreshOfflineAiBadge();
       showToast('AI Pose Model cached! Works offline now.');
     } catch (err) {
@@ -2259,6 +2261,7 @@ function bindEvents() {
       soundEnabled: $('#profSound').checked,
       vibrateEnabled: $('#profVibrate').checked,
       liteMode: $('#profLiteMode').checked,
+      liteModel: Boolean($('#profLiteModel')?.checked),
       mirrorCamera: $('#profMirror').checked
     });
     $('#profileSaveMsg').textContent = 'Saved!';

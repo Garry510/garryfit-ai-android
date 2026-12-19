@@ -26,6 +26,7 @@ function defaultSettings(overrides = {}) {
     soundEnabled: true,
     vibrateEnabled: true,
     liteMode: true,
+    liteModel: false,
     mirrorCamera: true,
     ...overrides
   };

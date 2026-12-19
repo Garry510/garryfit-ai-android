@@ -29,9 +29,10 @@ jobs:
         with:
           node-version: 20
 
-      - name: Prepare web bundle (./www)
+      - name: Prepare & minify web bundle (./www)
         run: |
           npm run build:www
+          npx --yes esbuild www/js/*.js --minify --format=esm --outdir=www/js --allow-overwrite || true
           touch www/.nojekyll
 
       - name: Upload Pages artifact

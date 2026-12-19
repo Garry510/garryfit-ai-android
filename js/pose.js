@@ -64,16 +64,17 @@ export async function isPoseModelCached() {
  * Preload & cache MediaPipe vision runtime + pose model so live AI tracking
  * works even without internet (e.g., Airplane Mode / offline PWA).
  */
-export async function preloadPoseModelForOffline(onStatus) {
+export async function preloadPoseModelForOffline(onStatus, preferLite = false) {
   if (!('caches' in window)) {
     throw new Error('Offline caching is not supported in this browser.');
   }
   const cache = await caches.open(MEDIAPIPE_MODEL_CACHE);
+  const modelUrl = preferLite ? MEDIAPIPE_ASSETS.modelLite : MEDIAPIPE_ASSETS.model;
   const urls = [
     MEDIAPIPE_ASSETS.bundle,
     `${MEDIAPIPE_ASSETS.wasmBase}/vision_wasm_internal.js`,
     `${MEDIAPIPE_ASSETS.wasmBase}/vision_wasm_internal.wasm`,
-    MEDIAPIPE_ASSETS.model
+    modelUrl
   ];
 
   for (let i = 0; i < urls.length; i++) {
@@ -88,12 +89,21 @@ export async function preloadPoseModelForOffline(onStatus) {
   return true;
 }
 
+let loadedModelType = null;
+
 /**
  * Dynamically load MediaPipe PoseLandmarker from CDN (or Service Worker cache when offline).
+ * Pass `{ preferLite: true }` on budget phones to save ~3.6 MB RAM & faster startup.
  */
-export async function loadPoseLandmarker(onStatus) {
-  if (poseLandmarker) return poseLandmarker;
-  if (loadingPromise) return loadingPromise;
+export async function loadPoseLandmarker(onStatus, { preferLite = false } = {}) {
+  const desired = preferLite ? 'lite' : 'full';
+  if (poseLandmarker && loadedModelType === desired) return poseLandmarker;
+  if (loadingPromise && loadedModelType === desired) return loadingPromise;
+  if (poseLandmarker && loadedModelType !== desired) {
+    try { poseLandmarker.close?.(); } catch { /* ignore */ }
+    poseLandmarker = null;
+  }
+  loadedModelType = desired;
 
   loadingPromise = (async () => {
     try {
@@ -104,7 +114,7 @@ export async function loadPoseLandmarker(onStatus) {
       onStatus?.('Initializing WebAssembly runtime...');
       const fileset = await FilesetResolver.forVisionTasks(MEDIAPIPE_ASSETS.wasmBase);
 
-      onStatus?.('Loading high-accuracy pose model...');
+      onStatus?.(preferLite ? 'Loading fast Lite AI model...' : 'Loading high-accuracy pose model...');
       const createOpts = (modelPath, delegate) => ({
         baseOptions: { modelAssetPath: modelPath, delegate },
         runningMode: 'VIDEO',
@@ -113,14 +123,15 @@ export async function loadPoseLandmarker(onStatus) {
         minPosePresenceConfidence: 0.55,
         minTrackingConfidence: 0.6
       });
+      const primaryModel = preferLite ? MEDIAPIPE_ASSETS.modelLite : MEDIAPIPE_ASSETS.model;
       try {
-        poseLandmarker = await PoseLandmarker.createFromOptions(fileset, createOpts(MEDIAPIPE_ASSETS.model, 'GPU'));
+        poseLandmarker = await PoseLandmarker.createFromOptions(fileset, createOpts(primaryModel, 'GPU'));
       } catch {
         try {
-          poseLandmarker = await PoseLandmarker.createFromOptions(fileset, createOpts(MEDIAPIPE_ASSETS.model, 'CPU'));
+          poseLandmarker = await PoseLandmarker.createFromOptions(fileset, createOpts(primaryModel, 'CPU'));
         } catch {
-          // Graceful fallback to lighter model if device lacks memory/speed
           poseLandmarker = await PoseLandmarker.createFromOptions(fileset, createOpts(MEDIAPIPE_ASSETS.modelLite, 'CPU'));
+          loadedModelType = 'lite';
         }
       }
 
