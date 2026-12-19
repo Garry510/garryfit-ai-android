@@ -1,0 +1,110 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Capacitor dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Prepare web assets (./www)
+        run: npm run build:www
+
+      - name: Generate Android project & sync
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Apply GarryFit AI website logo as Android app icon & splash
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq librsvg2-bin > /dev/null
+          RES="android/app/src/main/res"
+
+          # Generate crisp PNG launcher icons from the exact website SVG logo
+          for spec in "mdpi:48:108" "hdpi:72:162" "xhdpi:96:216" "xxhdpi:144:324" "xxxhdpi:192:432"; do
+            IFS=":" read -r dpi icon_px fg_px <<< "$spec"
+            mkdir -p "$RES/mipmap-$dpi"
+            rsvg-convert -w "$icon_px" -h "$icon_px" icons/icon.svg -o "$RES/mipmap-$dpi/ic_launcher.png"
+            rsvg-convert -w "$icon_px" -h "$icon_px" icons/icon.svg -o "$RES/mipmap-$dpi/ic_launcher_round.png"
+            rsvg-convert -w "$fg_px" -h "$fg_px" icons/icon-maskable.svg -o "$RES/mipmap-$dpi/ic_launcher_foreground.png"
+          done
+
+          # Match adaptive icon background color to website dark navy (#070c16)
+          mkdir -p "$RES/values"
+          cat > "$RES/values/ic_launcher_background.xml" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#070c16</color>
+          </resources>
+          XML
+
+          # Generate crisp splash logo for drawable folders
+          for spec in "drawable:320" "drawable-port-mdpi:320" "drawable-port-hdpi:480" "drawable-port-xhdpi:640" "drawable-port-xxhdpi:960" "drawable-port-xxxhdpi:1280" "drawable-land-mdpi:320" "drawable-land-hdpi:480" "drawable-land-xhdpi:640" "drawable-land-xxhdpi:960" "drawable-land-xxxhdpi:1280"; do
+            IFS=":" read -r dir px <<< "$spec"
+            if [ -d "$RES/$dir" ]; then
+              rsvg-convert -w "$px" -h "$px" icons/icon.svg -o "$RES/$dir/splash.png"
+            fi
+          done
+
+      - name: Configure Android permissions (Camera, WakeLock, Vibrate)
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          node -e '
+            const fs = require("fs");
+            const p = process.env.MANIFEST || "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(p, "utf8");
+            const perms = [
+              ["android.permission.INTERNET", "<uses-permission android:name=\"android.permission.INTERNET\" />"],
+              ["android.permission.CAMERA", "<uses-permission android:name=\"android.permission.CAMERA\" />"],
+              ["android.permission.WAKE_LOCK", "<uses-permission android:name=\"android.permission.WAKE_LOCK\" />"],
+              ["android.permission.VIBRATE", "<uses-permission android:name=\"android.permission.VIBRATE\" />"],
+              ["android.hardware.camera", "<uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />"]
+            ];
+            for (const [key, tag] of perms) {
+              if (!xml.includes(key)) {
+                xml = xml.replace("<application", "    " + tag + "\n    <application");
+              }
+            }
+            fs.writeFileSync(p, xml, "utf8");
+          '
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Rename APK cleanly
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk GarryFit-AI-debug.apk
+
+      - name: Upload installable APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GarryFit-AI-Android-APK
+          path: GarryFit-AI-debug.apk
+          retention-days: 30

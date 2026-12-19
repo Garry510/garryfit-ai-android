@@ -1,0 +1,23 @@
+{
+  "name": "garryfit-ai-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GarryFit AI — Interactive Offline-Ready Android Workout Counter (Capacitor + MediaPipe Pose)",
+  "scripts": {
+    "build:www": "node scripts/prepare-www.mjs",
+    "cap:init": "npm run build:www && npx cap add android",
+    "cap:sync": "npm run build:www && npx cap sync android",
+    "cap:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/app": "^6.0.1",
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/haptics": "^6.0.1",
+    "@capacitor/splash-screen": "^6.0.2",
+    "@capacitor/status-bar": "^6.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}

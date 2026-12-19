@@ -38,6 +38,14 @@ import {
   exportSessionsToCSV
 } from './storage.js';
 import { buildSessionReport, renderReportHTML, formatDuration } from './report.js';
+import {
+  initAndroidShell,
+  nativeHaptic,
+  setNativeKeepAwake,
+  setupBackGesture
+} from './android.js';
+
+const VIEW_ORDER = ['today', 'live', 'history', 'settings'];
 
 // App state
 const state = {
@@ -133,11 +141,18 @@ function showToast(msg) {
   showToast._t = setTimeout(() => el.classList.add('is-hidden'), 2600);
 }
 
-/* ---------------- Navigation ---------------- */
-function switchView(viewName) {
-  if (state.view === 'live' && viewName !== 'live' && state.running) {
+/* ---------------- Navigation & Smooth View Transitions ---------------- */
+let backNav = null;
+
+function switchView(viewName, { fromBack = false } = {}) {
+  const prevView = state.view;
+  if (prevView === 'live' && viewName !== 'live' && state.running) {
     stopLiveEngine(true);
   }
+  const prevIdx = VIEW_ORDER.indexOf(prevView);
+  const nextIdx = VIEW_ORDER.indexOf(viewName);
+  const movingLeft = prevIdx !== -1 && nextIdx !== -1 && nextIdx < prevIdx;
+
   state.view = viewName;
   $$('.nav-tab').forEach((btn) => {
     const active = btn.dataset.view === viewName;
@@ -145,13 +160,68 @@ function switchView(viewName) {
     btn.setAttribute('aria-selected', String(active));
   });
   $$('.view-section').forEach((sec) => {
-    sec.classList.toggle('is-active', sec.id === `view-${viewName}`);
+    const isTarget = sec.id === `view-${viewName}`;
+    sec.classList.remove('slide-from-left');
+    sec.classList.toggle('is-active', isTarget);
+    if (isTarget && movingLeft) sec.classList.add('slide-from-left');
   });
+
+  if (!fromBack && prevView !== viewName && viewName !== 'today') {
+    backNav?.pushLayer();
+  }
 
   if (viewName === 'today') renderTodayView();
   if (viewName === 'live') syncLiveSelectors();
   if (viewName === 'history') renderHistoryView();
   if (viewName === 'settings') renderSettingsForm();
+}
+
+/**
+ * Smooth animated count-up for KPI digits (calories, reps, daily goal %).
+ */
+function animateNumber(el, target, { decimals = 0, suffix = '', duration = 420 } = {}) {
+  if (!el) return;
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const endVal = Number(target) || 0;
+  if (reduce || endVal === 0) {
+    el.textContent = `${endVal.toFixed(decimals)}${suffix}`;
+    return;
+  }
+  const startVal = Number(el.dataset.lastNum || 0);
+  el.dataset.lastNum = String(endVal);
+  if (Math.abs(endVal - startVal) < 0.05) {
+    el.textContent = `${endVal.toFixed(decimals)}${suffix}`;
+    return;
+  }
+  const startMs = performance.now();
+  const tick = (now) => {
+    const p = Math.min(1, (now - startMs) / duration);
+    const eased = 1 - Math.pow(1 - p, 3);
+    const cur = startVal + (endVal - startVal) * eased;
+    el.textContent = `${cur.toFixed(decimals)}${suffix}`;
+    if (p < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+/**
+ * Material-style touch ripple feedback for mobile buttons, tabs & chips.
+ */
+function setupTouchRipples() {
+  document.addEventListener('pointerdown', (e) => {
+    const host = e.target.closest('.btn, .nav-tab, .preset-btn, .toggle-chip, .day-bar-btn, .profile-chip, .btn-free-toggle');
+    if (!host || host.disabled) return;
+    const rect = host.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height) * 0.72;
+    const ripple = document.createElement('span');
+    ripple.className = 'touch-ripple';
+    ripple.style.width = `${size}px`;
+    ripple.style.height = `${size}px`;
+    ripple.style.left = `${e.clientX - rect.left - size / 2}px`;
+    ripple.style.top = `${e.clientY - rect.top - size / 2}px`;
+    host.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 560);
+  }, { passive: true });
 }
 
 /* ---------------- Header & Ring Helpers ---------------- */
@@ -163,12 +233,12 @@ function setRingProgress(circleEl, pct, circumference) {
 
 function vibrate(pattern) {
   if (!state.profile.vibrateEnabled) return;
-  try {
-    if (typeof navigator.vibrate === 'function') navigator.vibrate(pattern);
-  } catch { /* ignore */ }
+  const kind = Array.isArray(pattern) ? 'success' : Number(pattern) >= 70 ? 'heavy' : 'light';
+  nativeHaptic(kind);
 }
 
 async function requestWakeLock() {
+  setNativeKeepAwake(true);
   try {
     if ('wakeLock' in navigator && !state.wakeLock) {
       state.wakeLock = await navigator.wakeLock.request('screen');
@@ -180,6 +250,7 @@ async function requestWakeLock() {
 }
 
 function releaseWakeLock() {
+  setNativeKeepAwake(false);
   try {
     if (state.wakeLock) {
       state.wakeLock.release().catch(() => {});
@@ -271,21 +342,21 @@ function renderTodayView() {
   }
   const overallPct = totalTarget > 0 ? Math.round((totalDoneCapped / totalTarget) * 100) : 0;
 
-  $('#dailyRingPct').textContent = `${overallPct}%`;
+  animateNumber($('#dailyRingPct'), overallPct, { suffix: '%' });
   setRingProgress($('#dailyRingCircle'), overallPct, 364.42);
 
-  $('#todayCalories').textContent = summary.totalCalories.toFixed(1);
+  animateNumber($('#todayCalories'), summary.totalCalories, { decimals: 1 });
   $('#todayCalGoalText').textContent = `Goal: ${state.profile.dailyCalorieGoal} kcal`;
   const calPct = Math.min(100, (summary.totalCalories / Math.max(1, state.profile.dailyCalorieGoal)) * 100);
   $('#todayCalBar').style.width = `${calPct}%`;
 
-  $('#todayReps').textContent = String(summary.totalReps);
+  animateNumber($('#todayReps'), summary.totalReps);
   $('#todaySetsText').textContent = `${summary.sessionCount} set${summary.sessionCount === 1 ? '' : 's'} done`;
   $('#todayTime').textContent = formatDuration(summary.totalDurationSec);
   $('#todayFormText').textContent = summary.avgFormScore ? `Avg form: ${summary.avgFormScore}%` : 'Avg form: —';
 
   const grid = $('#exerciseGrid');
-  grid.innerHTML = EXERCISES.map((ex) => {
+  grid.innerHTML = EXERCISES.map((ex, idx) => {
     const target = Number(state.targets[ex.id] || ex.defaultTarget);
     const done = summary.byExercise[ex.id] || 0;
     const isDone = done >= target;
@@ -293,7 +364,7 @@ function renderTodayView() {
     const estCal = estimateCalories(ex, target, target * 2.4, state.profile.weightKg);
 
     return `
-      <article class="card ex-card ${isDone ? 'is-done' : ''}" style="--accent:${ex.accent}">
+      <article class="card ex-card ${isDone ? 'is-done' : ''}" style="--accent:${ex.accent};--stagger-i:${idx}">
         <div class="ex-card-top">
           <div class="ex-title-group">
             <div class="ex-icon" style="color:${ex.accent};border-color:${ex.accent}44;background:${ex.accent}18">
@@ -1056,6 +1127,7 @@ function finishAndShowReport() {
 
   $('#reportModalContent').innerHTML = renderReportHTML(report, nextEx);
   $('#reportModal').classList.remove('is-hidden');
+  backNav?.pushLayer();
   if (completedReps > 0 && (isNewBest || targetReps === 0 || completedReps >= targetReps)) {
     launchConfetti();
   }
@@ -1088,7 +1160,7 @@ function renderHistoryView() {
   const maxVal = Math.max(...recent.map((d) => d[metricKey]), 10);
 
   $('#weeklyChartContainer').innerHTML = recent
-    .map((d) => {
+    .map((d, idx) => {
       const val = d[metricKey];
       const hPct = val > 0 ? Math.max(8, Math.round((val / maxVal) * 100)) : 0;
       const valLabel = state.chartMetric === 'reps' ? `${val}` : `${val.toFixed(0)}`;
@@ -1097,7 +1169,7 @@ function renderHistoryView() {
         <button type="button" class="day-bar-btn ${selected ? 'is-selected' : ''}" data-day="${d.dateKey}">
           <span class="bar-val">${valLabel}</span>
           <div class="bar-track">
-            <div class="bar-fill" style="height:${hPct}%"></div>
+            <div class="bar-fill" style="height:${hPct}%;--stagger-i:${idx}"></div>
           </div>
           <span class="bar-day">${d.weekday}</span>
           <span class="bar-date">${d.dayNum}</span>
@@ -1123,11 +1195,11 @@ function renderHistoryView() {
   }
 
   list.innerHTML = day.sessions
-    .map((s) => {
+    .map((s, idx) => {
       const ex = getExerciseById(s.exerciseId);
       const timeStr = new Date(s.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       return `
-        <div class="log-item">
+        <div class="log-item" style="--stagger-i:${idx}">
           <div class="log-icon" style="color:${ex.accent};border-color:${ex.accent}44;background:${ex.accent}18">
             ${ex.icon}
           </div>
@@ -1631,13 +1703,71 @@ function setupPWA() {
 function maybeShowWelcomeModal() {
   if (needsFirstRunSetup()) {
     $('#welcomeModal')?.classList.remove('is-hidden');
+    backNav?.pushLayer();
     setTimeout(() => $('#welcomeName')?.focus(), 120);
   }
 }
 
+function initAndroidNavigation() {
+  backNav = setupBackGesture({
+    onBack: () => {
+      // 1. Close Report Modal first
+      const reportModal = $('#reportModal');
+      if (reportModal && !reportModal.classList.contains('is-hidden')) {
+        reportModal.classList.add('is-hidden');
+        renderTodayView();
+        return true;
+      }
+      // 2. Close Welcome Setup Modal
+      const welcomeModal = $('#welcomeModal');
+      if (welcomeModal && !welcomeModal.classList.contains('is-hidden')) {
+        markFirstRunSetupDone();
+        welcomeModal.classList.add('is-hidden');
+        return true;
+      }
+      // 3. Stop active camera / quick intro demo cleanly
+      if (state.running || state.mode === 'camera' || state.introDemoCancel) {
+        stopLiveEngine(true);
+        showToast('Camera stopped');
+        return true;
+      }
+      // 4. Close new temp profile inline form if open
+      const newForm = $('#newProfileForm');
+      if (newForm && !newForm.classList.contains('is-hidden')) {
+        newForm.classList.add('is-hidden');
+        return true;
+      }
+      // 5. Return to Today tab from any secondary tab
+      if (state.view !== 'today') {
+        switchView('today', { fromBack: true });
+        return true;
+      }
+      // Root Today screen — triggers double-back to exit toast
+      return false;
+    },
+    onExitPrompt: (msg) => showToast(msg),
+    onAppPause: () => {
+      // Release camera & Wake Lock cleanly when user switches to WhatsApp or locks phone
+      if (state.mode === 'camera' && state.running) {
+        stopLiveEngine(false);
+        showToast('Paused while in background');
+      } else {
+        releaseWakeLock();
+      }
+    },
+    onAppResume: () => {
+      if (state.running) requestWakeLock();
+      updateOnlineBanner();
+    }
+  });
+}
+
 function init() {
+  initAndroidShell();
+  setupTouchRipples();
   populateExerciseDropdown();
   bindEvents();
+  initAndroidNavigation();
   updateOnlineBanner();
   updateHeaderProfileChip();
   renderTodayView();

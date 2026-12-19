@@ -1795,3 +1795,179 @@ code {
   .brand-name { font-size: 0.96rem; }
   .brand-ai-pill { font-size: 0.58rem; padding: 1px 4px; }
 }
+
+/* =========================================================================
+ * Native Android Interactive Animations & Micro-Interactions (60fps GPU)
+ * ========================================================================= */
+:root {
+  --spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Crisp initial entrance */
+.topbar {
+  animation: topbarDrop 0.42s var(--spring) both;
+}
+@keyframes topbarDrop {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Directional view slide when switching tabs */
+.view-section.is-active {
+  animation: viewEnterRight 0.28s var(--spring) both;
+}
+.view-section.is-active.slide-from-left {
+  animation: viewEnterLeft 0.28s var(--spring) both;
+}
+@keyframes viewEnterRight {
+  from { opacity: 0; transform: translate3d(18px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes viewEnterLeft {
+  from { opacity: 0; transform: translate3d(-18px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* Hero & card staggered cascade */
+.hero-card {
+  animation: cardLiftIn 0.4s var(--spring) both;
+}
+.today-kpi-stack .kpi-card {
+  animation: cardLiftIn 0.4s var(--spring) both;
+}
+.today-kpi-stack .kpi-card:nth-child(2) { animation-delay: 0.06s; }
+.ex-card {
+  animation: cardLiftIn 0.36s var(--spring) both;
+  animation-delay: calc(var(--stagger-i, 0) * 45ms);
+  transition: transform 0.2s var(--spring), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.ex-card:active {
+  transform: scale(0.985);
+}
+.log-item {
+  animation: cardLiftIn 0.3s var(--spring) both;
+  animation-delay: calc(var(--stagger-i, 0) * 35ms);
+  transition: transform 0.16s var(--spring), border-color 0.16s ease;
+}
+.log-item:active {
+  transform: scale(0.985);
+}
+.profile-item {
+  transition: transform 0.18s var(--spring), border-color 0.18s ease, background 0.18s ease;
+}
+.profile-item:active {
+  transform: scale(0.975);
+}
+@keyframes cardLiftIn {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* Nav tab spring highlight */
+.nav-tab {
+  position: relative;
+  overflow: hidden;
+  transition: background 0.2s var(--spring), color 0.18s ease, transform 0.14s var(--spring);
+}
+.nav-tab:active {
+  transform: scale(0.93);
+}
+.nav-tab.is-active .tab-icon {
+  animation: iconPop 0.32s var(--bounce);
+}
+@keyframes iconPop {
+  0% { transform: scale(0.8); }
+  60% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+/* Material-style touch ripple on interactive buttons */
+.btn,
+.preset-btn,
+.toggle-chip,
+.day-bar-btn,
+.profile-chip,
+.btn-free-toggle {
+  position: relative;
+  overflow: hidden;
+}
+.touch-ripple {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.26);
+  transform: scale(0);
+  animation: rippleExpand 0.52s var(--spring) forwards;
+  pointer-events: none;
+  z-index: 2;
+}
+@keyframes rippleExpand {
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+/* Animated weekly chart bars rising smoothly */
+.bar-fill {
+  transform-origin: bottom center;
+  animation: barGrow 0.5s var(--spring) both;
+  animation-delay: calc(var(--stagger-i, 0) * 45ms);
+}
+@keyframes barGrow {
+  from { transform: scaleY(0); opacity: 0.35; }
+  to { transform: scaleY(1); opacity: 1; }
+}
+
+/* Living pulse dots & active Free Count glow */
+.status-pill.is-live .dot {
+  animation: livePulse 1.5s ease-in-out infinite;
+}
+.streak-dot {
+  animation: livePulse 2.2s ease-in-out infinite;
+}
+@keyframes livePulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.38); opacity: 0.72; }
+}
+.btn-free-toggle.is-active {
+  animation: softGlow 2.4s ease-in-out infinite;
+}
+@keyframes softGlow {
+  0%, 100% { box-shadow: 0 4px 14px rgba(56, 189, 248, 0.28); }
+  50% { box-shadow: 0 4px 20px rgba(34, 197, 94, 0.45); }
+}
+
+/* Smooth Modal Backdrop Fade + Bottom Sheet Spring Slide-Up */
+.modal-backdrop:not(.is-hidden) {
+  animation: fadeInBackdrop 0.22s ease both;
+}
+.modal-backdrop:not(.is-hidden) .modal-card {
+  animation: sheetSpringUp 0.34s var(--spring) both;
+}
+@keyframes fadeInBackdrop {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes sheetSpringUp {
+  from { opacity: 0; transform: translate3d(0, 48px, 0) scale(0.97); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* Smooth toast pop */
+.toast:not(.is-hidden) {
+  animation: toastSlideUp 0.28s var(--bounce) both;
+}
+@keyframes toastSlideUp {
+  from { opacity: 0; transform: translate(-50%, 16px) scale(0.92); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+/* Respect accessibility reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

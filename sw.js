@@ -7,20 +7,21 @@
  *   live AI webcam tracking also works completely offline.
  */
 
-const CACHE_NAME = 'garryfit-ai-v13';
+const CACHE_NAME = 'garryfit-ai-v14';
 const MODEL_CACHE = 'garryfit-ai-model-v2';
 
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css',
-  './styles.css?v=13',
+  './styles.css?v=14',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-maskable.svg',
   './icons/logo-full.svg',
   './js/app.js',
-  './js/app.js?v=13',
+  './js/app.js?v=14',
+  './js/android.js',
   './js/exercises.js',
   './js/pose.js',
   './js/counter.js',
