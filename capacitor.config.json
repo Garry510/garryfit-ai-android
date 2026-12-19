@@ -5,8 +5,12 @@
   "bundledWebRuntime": false,
   "backgroundColor": "#070c16",
   "server": {
+    "url": "https://garry510.github.io/garryfit-ai-android/",
     "androidScheme": "https",
-    "cleartext": false
+    "cleartext": false,
+    "allowNavigation": [
+      "garry510.github.io"
+    ]
   },
   "android": {
     "backgroundColor": "#070c16",
