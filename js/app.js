@@ -60,7 +60,9 @@ import {
   initAndroidShell,
   nativeHaptic,
   setNativeKeepAwake,
-  setupBackGesture
+  setupBackGesture,
+  syncNativeDailyReminder,
+  sendTestReminderNotification
 } from './android.js';
 import {
   setSoundEnabled,
@@ -1848,21 +1850,51 @@ function bindEvents() {
     showToast(`Accent: ${sw.dataset.accent}`);
   });
 
-  // Daily Reminder
+  // Daily Reminder (syncs native Android AlarmManager when inside APK + foreground fallback)
+  const applyReminderSchedule = async (rem) => {
+    saveReminder(rem);
+    const res = await syncNativeDailyReminder(rem.enabled, rem.time);
+    const hint = $('#remStatusHint');
+    if (res.native) {
+      if (res.ok) {
+        if (hint) hint.textContent = rem.enabled ? `Daily alarm set for ${rem.time}` : 'Reminder turned off';
+        showToast(rem.enabled ? `Alarm set for ${rem.time} (works when closed!)` : 'Reminder turned off');
+      } else {
+        if (hint) hint.textContent = 'Allow Notifications permission in Android Settings';
+        showToast('Please allow Notifications permission');
+      }
+    } else {
+      if (hint) hint.textContent = rem.enabled ? `Scheduled ${rem.time} (in-app/PWA)` : 'Reminder turned off';
+      showToast(rem.enabled ? `Daily reminder set for ${rem.time}` : 'Reminder turned off');
+    }
+  };
+
   $('#remEnabled')?.addEventListener('change', async (e) => {
     const rem = loadReminder();
     rem.enabled = e.target.checked;
+    rem.lastFiredDate = '';
     if (rem.enabled && 'Notification' in window && Notification.permission === 'default') {
       try { await Notification.requestPermission(); } catch { /* ignore */ }
     }
-    saveReminder(rem);
-    showToast(rem.enabled ? `Daily reminder set for ${rem.time}` : 'Reminder turned off');
+    await applyReminderSchedule(rem);
   });
-  $('#remTime')?.addEventListener('change', (e) => {
+  $('#remTime')?.addEventListener('change', async (e) => {
     const rem = loadReminder();
     rem.time = e.target.value || '18:30';
-    saveReminder(rem);
-    if (rem.enabled) showToast(`Reminder updated to ${rem.time}`);
+    rem.lastFiredDate = '';
+    if (rem.enabled) await applyReminderSchedule(rem);
+    else saveReminder(rem);
+  });
+  $('#btnTestReminder')?.addEventListener('click', async () => {
+    const res = await sendTestReminderNotification();
+    if (res.ok) {
+      playMilestone();
+      showToast(res.native ? 'Test notification arriving in 2s!' : 'Test notification sent!');
+    } else {
+      playMilestone();
+      vibrate([60, 40, 80]);
+      showToast('Reminder chime test! Install latest APK for background alerts.');
+    }
   });
 
   // Full JSON Backup & Restore
@@ -2347,7 +2379,11 @@ function init() {
   setupPWA();
   refreshOfflineAiBadge();
   maybeShowWelcomeModal();
-  setInterval(() => checkDailyReminder((msg) => showToast(msg)), 30000);
+  setInterval(() => checkDailyReminder((msg) => {
+    playMilestone();
+    vibrate([70, 50, 120]);
+    showToast(msg);
+  }), 15000);
   setTimeout(() => runUpdateCheck(true), 4000);
 }
 

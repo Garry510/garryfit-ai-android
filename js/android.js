@@ -175,3 +175,89 @@ export function setupBackGesture({ onBack, onExitPrompt, onAppPause, onAppResume
     }
   };
 }
+
+const DAILY_REMINDER_ID = 1001;
+
+/**
+ * Schedule or cancel a TRUE native daily repeating Android alarm notification.
+ * Works even when the app is completely closed (requires @capacitor/local-notifications in APK).
+ */
+export async function syncNativeDailyReminder(enabled, hhmm = '18:30') {
+  const LN = getPlugin('LocalNotifications');
+  if (!LN) return { native: false, ok: false };
+
+  try {
+    await LN.cancel?.({ notifications: [{ id: DAILY_REMINDER_ID }] }).catch(() => {});
+    if (!enabled) return { native: true, ok: true, scheduled: false };
+
+    const perm = await LN.requestPermissions?.();
+    if (perm?.display && perm.display !== 'granted') {
+      return { native: true, ok: false, reason: 'denied' };
+    }
+
+    const [hStr, mStr] = String(hhmm).split(':');
+    const hour = Math.max(0, Math.min(23, Number(hStr) || 18));
+    const minute = Math.max(0, Math.min(59, Number(mStr) || 30));
+
+    await LN.schedule({
+      notifications: [
+        {
+          id: DAILY_REMINDER_ID,
+          title: 'GarryFit AI — Workout Time! 💪',
+          body: 'Keep your streak alive! Open GarryFit AI for today\'s quick session.',
+          schedule: {
+            on: { hour, minute },
+            repeats: true,
+            allowWhileIdle: true
+          },
+          smallIcon: 'ic_launcher',
+          sound: 'default'
+        }
+      ]
+    });
+    return { native: true, ok: true, scheduled: true, hour, minute };
+  } catch (err) {
+    console.warn('LocalNotifications schedule failed:', err);
+    return { native: true, ok: false, reason: 'error' };
+  }
+}
+
+/**
+ * Fires a quick test notification in 3 seconds (APK native notification or browser fallback).
+ */
+export async function sendTestReminderNotification() {
+  const LN = getPlugin('LocalNotifications');
+  if (LN) {
+    try {
+      const perm = await LN.requestPermissions?.();
+      if (perm?.display && perm.display !== 'granted') {
+        return { native: true, ok: false, reason: 'denied' };
+      }
+      await LN.schedule({
+        notifications: [
+          {
+            id: 1002,
+            title: 'GarryFit AI Reminder Test 🔔',
+            body: 'Daily workout notifications are working on your phone!',
+            schedule: { at: new Date(Date.now() + 2500), allowWhileIdle: true }
+          }
+        ]
+      });
+      return { native: true, ok: true };
+    } catch { /* fallback below */ }
+  }
+
+  if ('Notification' in window) {
+    try {
+      if (Notification.permission === 'default') await Notification.requestPermission();
+      if (Notification.permission === 'granted') {
+        new Notification('GarryFit AI Reminder Test 🔔', {
+          body: 'Daily workout notifications are working!',
+          icon: './icons/icon.svg'
+        });
+        return { native: false, ok: true };
+      }
+    } catch { /* ignore */ }
+  }
+  return { native: false, ok: false };
+}

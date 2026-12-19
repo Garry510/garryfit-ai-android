@@ -90,6 +90,8 @@ jobs:
               ["android.permission.CAMERA", "<uses-permission android:name=\"android.permission.CAMERA\" />"],
               ["android.permission.WAKE_LOCK", "<uses-permission android:name=\"android.permission.WAKE_LOCK\" />"],
               ["android.permission.VIBRATE", "<uses-permission android:name=\"android.permission.VIBRATE\" />"],
+              ["android.permission.POST_NOTIFICATIONS", "<uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />"],
+              ["android.permission.SCHEDULE_EXACT_ALARM", "<uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\" />"],
               ["android.hardware.camera", "<uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />"]
             ];
             for (const [key, tag] of perms) {

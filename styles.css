@@ -2290,3 +2290,71 @@ html[data-theme="light"] .toast {
 html[data-theme="light"] .demo-modal-info {
   background: rgba(241, 245, 249, 0.92);
 }
+
+/* =========================================================================
+ * Native Bottom Navigation Bar on Mobile (Android APK — Today/Track/Log/Profile)
+ * Explicitly removes backdrop-filter, transform & fill-mode animation on .topbar
+ * so position: fixed ALWAYS anchors cleanly to the bottom of the phone viewport!
+ * ========================================================================= */
+@media (max-width: 768px) {
+  .app-shell {
+    padding-bottom: calc(84px + var(--safe-bottom)) !important;
+  }
+
+  .topbar {
+    animation: none !important;
+    transform: none !important;
+    filter: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(11, 18, 32, 0.97);
+    flex-wrap: nowrap;
+    padding: 9px 12px;
+  }
+  html[data-theme="light"] .topbar {
+    background: rgba(255, 255, 255, 0.97);
+  }
+
+  .nav-tabs {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    top: auto !important;
+    width: 100% !important;
+    z-index: 65;
+    border-radius: 0 !important;
+    border: none !important;
+    border-top: 1px solid rgba(148, 163, 184, 0.18) !important;
+    background: rgba(9, 14, 26, 0.98) !important;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    padding: 6px 8px calc(6px + var(--safe-bottom)) !important;
+    display: grid !important;
+    grid-template-columns: repeat(4, 1fr) !important;
+    gap: 4px !important;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
+  }
+  html[data-theme="light"] .nav-tabs {
+    background: rgba(255, 255, 255, 0.98) !important;
+    border-top-color: rgba(15, 23, 42, 0.12) !important;
+    box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.08);
+  }
+
+  .nav-tab {
+    flex-direction: column !important;
+    gap: 3px !important;
+    padding: 7px 4px !important;
+    font-size: 0.72rem !important;
+    min-height: 48px !important;
+    border-radius: 10px !important;
+  }
+  .nav-tab .tab-icon {
+    width: 20px !important;
+    height: 20px !important;
+  }
+
+  .toast {
+    bottom: calc(78px + var(--safe-bottom)) !important;
+  }
+}
