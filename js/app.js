@@ -44,6 +44,18 @@ import {
   setNativeKeepAwake,
   setupBackGesture
 } from './android.js';
+import {
+  setSoundEnabled,
+  unlockAudio,
+  playTap,
+  playCountdownTick,
+  playGoHorn,
+  playRepPing,
+  playMilestone,
+  playVictoryFanfare,
+  playStopChime,
+  playTestSound
+} from './sound.js';
 
 const VIEW_ORDER = ['today', 'live', 'history', 'settings'];
 
@@ -86,38 +98,17 @@ const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
 /* ---------------- Audio & Voice Coach ---------------- */
 function ensureAudio() {
-  if (!state.audioCtx) {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) state.audioCtx = new AudioCtx();
-  }
-  if (state.audioCtx && state.audioCtx.state === 'suspended') {
-    state.audioCtx.resume().catch(() => {});
-  }
+  setSoundEnabled(state.profile?.soundEnabled !== false);
+  unlockAudio();
 }
 
 function playTone(freq = 660, duration = 0.09, type = 'sine', gainVal = 0.14) {
-  if (!state.profile.soundEnabled) return;
-  try {
-    ensureAudio();
-    if (!state.audioCtx) return;
-    const osc = state.audioCtx.createOscillator();
-    const gain = state.audioCtx.createGain();
-    osc.type = type;
-    osc.frequency.value = freq;
-    gain.gain.value = gainVal;
-    osc.connect(gain);
-    gain.connect(state.audioCtx.destination);
-    const now = state.audioCtx.currentTime;
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-    osc.start(now);
-    osc.stop(now + duration);
-  } catch { /* ignore */ }
+  void freq; void duration; void type; void gainVal;
+  playRepPing(1, 10);
 }
 
 function playCompleteChord() {
-  playTone(523.25, 0.18, 'triangle', 0.15);
-  setTimeout(() => playTone(659.25, 0.18, 'triangle', 0.15), 110);
-  setTimeout(() => playTone(783.99, 0.35, 'triangle', 0.16), 220);
+  playVictoryFanfare();
 }
 
 function speak(text, force = false) {
@@ -209,8 +200,12 @@ function animateNumber(el, target, { decimals = 0, suffix = '', duration = 420 }
  */
 function setupTouchRipples() {
   document.addEventListener('pointerdown', (e) => {
+    unlockAudio();
     const host = e.target.closest('.btn, .nav-tab, .preset-btn, .toggle-chip, .day-bar-btn, .profile-chip, .btn-free-toggle');
     if (!host || host.disabled) return;
+    if (!host.matches('#btnManualRep, #btnFinishReport, #btnResetSession, #btnTestSound')) {
+      playTap();
+    }
     const rect = host.getBoundingClientRect();
     const size = Math.max(rect.width, rect.height) * 0.72;
     const ripple = document.createElement('span');
@@ -286,6 +281,7 @@ function updateHeaderProfileChip() {
 function reloadActiveProfileData() {
   if (state.running) stopLiveEngine(true);
   state.profile = loadProfile();
+  setSoundEnabled(state.profile.soundEnabled !== false);
   state.targets = loadTargets();
   state.sessions = loadSessions();
   state.selectedHistoryDate = toDateKey();
@@ -618,31 +614,37 @@ function launchConfetti() {
 
 function onRepCounted(count) {
   const target = Math.max(1, Number($('#liveTargetInput').value) || 10);
-  playTone(720, 0.08, 'sine', 0.16);
-  vibrate(45);
   triggerRepFlash(count);
   updateLiveHUD();
 
   if (!state.freeMode && count >= target) {
-    playCompleteChord();
+    playVictoryFanfare();
     vibrate([80, 60, 140]);
     speak(`Target reached! ${count} completed. Great job!`);
     setTimeout(() => finishAndShowReport(), 450);
   } else if (!state.freeMode) {
     const left = target - count;
+    vibrate(45);
     if (target >= 8 && count === Math.floor(target / 2)) {
+      playMilestone();
       speak(`${count}! Halfway there!`);
     } else if (left === 1) {
+      playRepPing(count, target);
       speak('Last one!');
     } else if (left === 3 && target >= 8) {
+      playMilestone();
       speak(`${count}! Three left!`);
     } else {
+      playRepPing(count, target);
       speak(String(count));
     }
   } else if (count > 0 && count % 10 === 0) {
-    playCompleteChord();
+    playMilestone();
+    vibrate([60, 40, 80]);
     speak(`${count} reps! Keep going!`);
   } else {
+    playRepPing(count, 0);
+    vibrate(45);
     speak(String(count));
   }
 }
@@ -665,17 +667,17 @@ function runCountdown(onDone) {
   let n = 3;
   overlay.classList.remove('is-hidden');
   numEl.textContent = String(n);
-  playTone(440, 0.09);
+  playCountdownTick();
 
   const iv = setInterval(() => {
     n -= 1;
     if (n > 0) {
       numEl.textContent = String(n);
-      playTone(440, 0.09);
+      playCountdownTick();
     } else {
       clearInterval(iv);
       numEl.textContent = 'GO!';
-      playTone(880, 0.2, 'triangle', 0.18);
+      playGoHorn();
       speak('Go!');
       setTimeout(() => {
         overlay.classList.add('is-hidden');
@@ -1066,6 +1068,7 @@ function handleManualRep() {
 }
 
 function resetLiveSession() {
+  playStopChime();
   const ex = getExerciseById(state.activeExerciseId);
   state.counter.setExercise(ex);
   state.elapsedSec = 0;
@@ -1658,6 +1661,17 @@ function bindEvents() {
     }
   });
 
+  $('#btnTestSound')?.addEventListener('click', () => {
+    setSoundEnabled(true);
+    playTestSound();
+    showToast('Playing test chime!');
+  });
+
+  $('#profSound')?.addEventListener('change', (e) => {
+    setSoundEnabled(e.target.checked);
+    if (e.target.checked) playTestSound();
+  });
+
   // Profile Form
   $('#profileForm').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1763,6 +1777,7 @@ function initAndroidNavigation() {
 }
 
 function init() {
+  setSoundEnabled(state.profile.soundEnabled !== false);
   initAndroidShell();
   setupTouchRipples();
   populateExerciseDropdown();

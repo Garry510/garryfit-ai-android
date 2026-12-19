@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=14" />
+  <link rel="stylesheet" href="./styles.css?v=15" />
 </head>
 <body>
   <div class="app-shell">
@@ -458,9 +458,13 @@
                   <input type="checkbox" id="profVoice" />
                 </label>
                 <label class="switch-row">
-                  <span>Sound Beeps (audio chime per rep)</span>
+                  <span>Sound Beeps (loud chime per rep &amp; UI taps)</span>
                   <input type="checkbox" id="profSound" />
                 </label>
+                <div class="switch-row">
+                  <span class="muted small-text">Verify phone speaker volume before workout</span>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btnTestSound">🔊 Test Sound</button>
+                </div>
                 <label class="switch-row">
                   <span>Vibration Feedback (mobile haptic buzz)</span>
                   <input type="checkbox" id="profVibrate" />
@@ -559,6 +563,6 @@
   <!-- TOAST -->
   <div class="toast is-hidden" id="toastMsg"></div>
 
-  <script type="module" src="./js/app.js?v=14"></script>
+  <script type="module" src="./js/app.js?v=15"></script>
 </body>
 </html>
