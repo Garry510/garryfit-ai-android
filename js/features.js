@@ -10,7 +10,6 @@ export const GITHUB_UPDATE_URL = 'https://raw.githubusercontent.com/Garry510/gar
 
 const ROUTINES_KEY = 'garryfit_routines_v1';
 const THEME_KEY = 'garryfit_theme_v1';
-const REMINDER_KEY = 'garryfit_reminder_v1';
 
 /* ---------------- 1. Workout Routines (Multi-Set Playlists) ---------------- */
 export const DEFAULT_ROUTINES = [
@@ -295,6 +294,166 @@ export async function shareWorkoutStoryCard(report, profileName = 'Athlete') {
   return 'downloaded';
 }
 
+/* ---------------- 4B. Shareable Daily Summary Image Card (PNG) ---------------- */
+export async function shareDaySummaryCard(dateKey, summary, profileName = 'Athlete') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 720;
+  canvas.height = 900;
+  const ctx = canvas.getContext('2d');
+
+  const rr = (x, y, w, h, r) => {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  };
+
+  // Dark sporty backdrop
+  const bg = ctx.createLinearGradient(0, 0, 720, 900);
+  bg.addColorStop(0, '#070e1c');
+  bg.addColorStop(0.55, '#0b182d');
+  bg.addColorStop(1, '#040912');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 720, 900);
+
+  const glow = ctx.createRadialGradient(360, 260, 24, 360, 260, 380);
+  glow.addColorStop(0, 'rgba(34, 197, 94, 0.24)');
+  glow.addColorStop(1, 'transparent');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 720, 900);
+
+  // Brand lockup
+  ctx.textAlign = 'center';
+  ctx.font = '800 38px system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText('Garry', 308, 92);
+  ctx.fillStyle = '#4ade80';
+  ctx.fillText('Fit', 394, 92);
+  ctx.fillStyle = 'rgba(34,197,94,0.2)';
+  ctx.strokeStyle = 'rgba(34,197,94,0.5)';
+  ctx.lineWidth = 2;
+  rr(428, 60, 56, 38, 10);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#86efac';
+  ctx.font = '800 19px system-ui, sans-serif';
+  ctx.fillText('AI', 456, 86);
+
+  const prettyDate = new Date(`${dateKey}T12:00:00`).toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric'
+  });
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '600 20px system-ui, sans-serif';
+  ctx.fillText(`${profileName}  ·  ${prettyDate}`, 360, 134);
+
+  // Main summary card
+  ctx.fillStyle = 'rgba(15,23,42,0.88)';
+  ctx.strokeStyle = 'rgba(34,197,94,0.45)';
+  ctx.lineWidth = 2.5;
+  rr(52, 174, 616, 560, 32);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '700 18px system-ui, sans-serif';
+  ctx.fillText('DAILY WORKOUT SUMMARY', 360, 224);
+
+  ctx.fillStyle = '#4ade80';
+  ctx.font = '800 108px system-ui, sans-serif';
+  ctx.fillText(`${summary.totalCalories.toFixed(1)}`, 360, 336);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '700 20px system-ui, sans-serif';
+  ctx.fillText('KCAL BURNED', 360, 372);
+
+  // 3 stat boxes
+  const stats = [
+    ['TOTAL REPS', String(summary.totalReps)],
+    ['SETS', String(summary.sessionCount)],
+    ['AVG FORM', summary.avgFormScore ? `${summary.avgFormScore}%` : '—']
+  ];
+  stats.forEach(([lbl, val], i) => {
+    const sx = 86 + i * 190;
+    ctx.fillStyle = 'rgba(7,12,22,0.72)';
+    ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+    ctx.lineWidth = 1.5;
+    rr(sx, 408, 168, 108, 20);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 14px system-ui, sans-serif';
+    ctx.fillText(lbl, sx + 84, 446);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '800 30px system-ui, sans-serif';
+    ctx.fillText(val, sx + 84, 492);
+  });
+
+  // Top exercises list (up to 4)
+  const entries = Object.entries(summary.byExercise || {})
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4);
+
+  if (entries.length > 0) {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 14px system-ui, sans-serif';
+    ctx.fillText('EXERCISES COMPLETED', 92, 558);
+
+    entries.forEach(([exId, count], i) => {
+      const ex = getExerciseById(exId);
+      const y = 592 + i * 34;
+      ctx.fillStyle = ex.accent || '#4ade80';
+      ctx.beginPath();
+      ctx.arc(100, y - 6, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '600 19px system-ui, sans-serif';
+      ctx.fillText(ex.name, 118, y);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '700 19px system-ui, sans-serif';
+      ctx.fillText(`${count} ${ex.trackingMode === 'hold' ? 'sec' : 'reps'}`, 628, y);
+      ctx.textAlign = 'left';
+    });
+  }
+
+  // Footer
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#64748b';
+  ctx.font = '600 17px system-ui, sans-serif';
+  ctx.fillText('Tracked with GarryFit AI · Made by Garry', 360, 816);
+
+  const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+  if (!blob) return false;
+  const filename = `garryfit-log-${dateKey}.png`;
+  const file = new File([blob], filename, { type: 'image/png' });
+
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({
+        title: `GarryFit AI — ${prettyDate}`,
+        text: `Workout done! ${summary.totalCalories.toFixed(1)} kcal burned, ${summary.totalReps} reps across ${summary.sessionCount} sets 💪`,
+        files: [file]
+      });
+      return 'shared';
+    } catch { /* fallback to download */ }
+  }
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return 'downloaded';
+}
+
 /* ---------------- 5. Theme & Accent Color Picker ---------------- */
 export const ACCENT_THEMES = {
   emerald: { primary: '#22c55e', hover: '#16a34a', label: 'Emerald' },
@@ -329,40 +488,6 @@ export function applyTheme(theme = loadTheme()) {
   root.dataset.theme = theme.mode === 'light' ? 'light' : 'dark';
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', theme.mode === 'light' ? '#f1f5f9' : '#070c16');
-}
-
-/* ---------------- 6. Daily Workout Reminder ---------------- */
-export function loadReminder() {
-  try {
-    const raw = localStorage.getItem(REMINDER_KEY);
-    if (raw) return { enabled: false, time: '18:30', lastFiredDate: '', ...JSON.parse(raw) };
-  } catch { /* ignore */ }
-  return { enabled: false, time: '18:30', lastFiredDate: '' };
-}
-
-export function saveReminder(rem) {
-  localStorage.setItem(REMINDER_KEY, JSON.stringify(rem));
-}
-
-export function checkDailyReminder(onRemind) {
-  const rem = loadReminder();
-  if (!rem.enabled || !rem.time) return;
-  const now = new Date();
-  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  const today = toDateKey(now);
-  if (hhmm === rem.time && rem.lastFiredDate !== today) {
-    rem.lastFiredDate = today;
-    saveReminder(rem);
-    onRemind?.('Time for your GarryFit AI workout! Keep your streak alive 🔥');
-    if ('Notification' in window && Notification.permission === 'granted') {
-      try {
-        new Notification('GarryFit AI Reminder', {
-          body: 'Time for your daily workout! Keep your streak alive.',
-          icon: './icons/icon.svg'
-        });
-      } catch { /* ignore */ }
-    }
-  }
 }
 
 /* ---------------- 7. GitHub Live-Sync Update Checker ---------------- */

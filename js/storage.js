@@ -25,9 +25,8 @@ function defaultSettings(overrides = {}) {
     voiceEnabled: true,
     soundEnabled: true,
     vibrateEnabled: true,
-    liteMode: true,
-    liteModel: false,
     mirrorCamera: true,
+    heroSkin: 'crimson',
     ...overrides
   };
 }

@@ -42,8 +42,7 @@ export const MEDIAPIPE_MODEL_CACHE = 'garryfit-ai-model-v2';
 export const MEDIAPIPE_ASSETS = {
   bundle: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs',
   wasmBase: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm',
-  model: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',
-  modelLite: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'
+  model: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task'
 };
 
 /**
@@ -53,7 +52,7 @@ export async function isPoseModelCached() {
   if (!('caches' in window)) return false;
   try {
     const cache = await caches.open(MEDIAPIPE_MODEL_CACHE);
-    const hit = (await cache.match(MEDIAPIPE_ASSETS.model)) || (await cache.match(MEDIAPIPE_ASSETS.modelLite));
+    const hit = await cache.match(MEDIAPIPE_ASSETS.model);
     return Boolean(hit);
   } catch {
     return false;
@@ -64,17 +63,16 @@ export async function isPoseModelCached() {
  * Preload & cache MediaPipe vision runtime + pose model so live AI tracking
  * works even without internet (e.g., Airplane Mode / offline PWA).
  */
-export async function preloadPoseModelForOffline(onStatus, preferLite = false) {
+export async function preloadPoseModelForOffline(onStatus) {
   if (!('caches' in window)) {
     throw new Error('Offline caching is not supported in this browser.');
   }
   const cache = await caches.open(MEDIAPIPE_MODEL_CACHE);
-  const modelUrl = preferLite ? MEDIAPIPE_ASSETS.modelLite : MEDIAPIPE_ASSETS.model;
   const urls = [
     MEDIAPIPE_ASSETS.bundle,
     `${MEDIAPIPE_ASSETS.wasmBase}/vision_wasm_internal.js`,
     `${MEDIAPIPE_ASSETS.wasmBase}/vision_wasm_internal.wasm`,
-    modelUrl
+    MEDIAPIPE_ASSETS.model
   ];
 
   for (let i = 0; i < urls.length; i++) {
@@ -89,21 +87,12 @@ export async function preloadPoseModelForOffline(onStatus, preferLite = false) {
   return true;
 }
 
-let loadedModelType = null;
-
 /**
  * Dynamically load MediaPipe PoseLandmarker from CDN (or Service Worker cache when offline).
- * Pass `{ preferLite: true }` on budget phones to save ~3.6 MB RAM & faster startup.
  */
-export async function loadPoseLandmarker(onStatus, { preferLite = false } = {}) {
-  const desired = preferLite ? 'lite' : 'full';
-  if (poseLandmarker && loadedModelType === desired) return poseLandmarker;
-  if (loadingPromise && loadedModelType === desired) return loadingPromise;
-  if (poseLandmarker && loadedModelType !== desired) {
-    try { poseLandmarker.close?.(); } catch { /* ignore */ }
-    poseLandmarker = null;
-  }
-  loadedModelType = desired;
+export async function loadPoseLandmarker(onStatus) {
+  if (poseLandmarker) return poseLandmarker;
+  if (loadingPromise) return loadingPromise;
 
   loadingPromise = (async () => {
     try {
@@ -114,25 +103,19 @@ export async function loadPoseLandmarker(onStatus, { preferLite = false } = {}) 
       onStatus?.('Initializing WebAssembly runtime...');
       const fileset = await FilesetResolver.forVisionTasks(MEDIAPIPE_ASSETS.wasmBase);
 
-      onStatus?.(preferLite ? 'Loading fast Lite AI model...' : 'Loading high-accuracy pose model...');
-      const createOpts = (modelPath, delegate) => ({
-        baseOptions: { modelAssetPath: modelPath, delegate },
+      onStatus?.('Loading high-accuracy pose model...');
+      const createOpts = (delegate) => ({
+        baseOptions: { modelAssetPath: MEDIAPIPE_ASSETS.model, delegate },
         runningMode: 'VIDEO',
         numPoses: 1,
         minPoseDetectionConfidence: 0.55,
         minPosePresenceConfidence: 0.55,
         minTrackingConfidence: 0.6
       });
-      const primaryModel = preferLite ? MEDIAPIPE_ASSETS.modelLite : MEDIAPIPE_ASSETS.model;
       try {
-        poseLandmarker = await PoseLandmarker.createFromOptions(fileset, createOpts(primaryModel, 'GPU'));
+        poseLandmarker = await PoseLandmarker.createFromOptions(fileset, createOpts('GPU'));
       } catch {
-        try {
-          poseLandmarker = await PoseLandmarker.createFromOptions(fileset, createOpts(primaryModel, 'CPU'));
-        } catch {
-          poseLandmarker = await PoseLandmarker.createFromOptions(fileset, createOpts(MEDIAPIPE_ASSETS.modelLite, 'CPU'));
-          loadedModelType = 'lite';
-        }
+        poseLandmarker = await PoseLandmarker.createFromOptions(fileset, createOpts('CPU'));
       }
 
       onStatus?.('AI Pose Model Ready');
@@ -370,50 +353,88 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 /**
- * Draw a friendly, smooth, emoji-style animated human body figure for the
- * Quick Start Demo overlay — NO technical joint dots or skeleton points!
+ * Draw a friendly, crisp, flat-vector animated athlete for the Demo views.
+ * Includes proper neck/head rotation, sneaker tilt, exercise props (wall/mat/dumbbells),
+ * subtle active-muscle glow, and NO technical joint dots or skeleton points!
  */
 export function drawHumanDemoFigure(ctx, width, height, landmarks, options = {}) {
   const {
     accentColor = '#22c55e',
     exerciseId = 'pushups',
     phaseT = 0,
-    demoReps = 0
+    demoReps = 0,
+    heroSkin = 'crimson'
   } = options;
 
   const wave = 0.5 - 0.5 * Math.cos(phaseT * Math.PI * 2);
-  const atPeak = wave > 0.72;
+  const atPeak = wave > 0.68;
+  const isHold = exerciseId === 'plank' || exerciseId === 'wall_sit';
+  const isFloor = ['pushups', 'plank', 'sit_ups', 'mountain_climbers'].includes(exerciseId);
+  const isSideView = ['pushups', 'squats', 'lunges', 'plank', 'wall_sit', 'sit_ups', 'mountain_climbers'].includes(exerciseId);
+  const hasDumbbells = exerciseId === 'bicep_curls' || exerciseId === 'shoulder_press';
 
   ctx.clearRect(0, 0, width, height);
 
-  // Soft studio backdrop gradient
-  const bg = ctx.createRadialGradient(width * 0.5, height * 0.36, 12, width * 0.5, height * 0.5, width * 0.68);
-  bg.addColorStop(0, atPeak ? '#1a324f' : '#162742');
-  bg.addColorStop(1, '#080f1c');
+  // Studio backdrop gradient with subtle accent aura
+  const bg = ctx.createRadialGradient(width * 0.5, height * 0.4, 10, width * 0.5, height * 0.5, width * 0.72);
+  bg.addColorStop(0, atPeak ? '#1c3556' : '#15253e');
+  bg.addColorStop(1, '#070d18');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
 
-  // Clean gym mat / floor line + subtle ripple at peak effort
   const floorY = height * 0.87;
+  const unit = Math.min(width, height);
+
+  // Soft studio spotlight ring behind character
   ctx.save();
-  ctx.fillStyle = atPeak ? 'rgba(34, 197, 94, 0.28)' : 'rgba(34, 197, 94, 0.14)';
-  roundRect(ctx, width * 0.08, floorY - 3, width * 0.84, 6, 3);
+  ctx.globalAlpha = atPeak ? 0.14 : 0.07;
+  ctx.fillStyle = accentColor;
+  ctx.beginPath();
+  ctx.ellipse(width * 0.5, floorY - unit * 0.34, unit * 0.42, unit * 0.36, 0, 0, Math.PI * 2);
   ctx.fill();
-  if (atPeak) {
-    ctx.strokeStyle = accentColor;
-    ctx.globalAlpha = 0.28 * (wave - 0.7) / 0.3;
-    ctx.lineWidth = 2;
-    const rw = width * (0.28 + (wave - 0.7) * 0.6);
-    ctx.beginPath();
-    ctx.ellipse(width * 0.5, floorY, rw, 9, 0, 0, Math.PI * 2);
-    ctx.stroke();
+  ctx.restore();
+
+  // Floor line
+  ctx.save();
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.18)';
+  ctx.fillRect(width * 0.05, floorY, width * 0.9, 2);
+
+  // Exercise-specific props: Gym mat for floor exercises
+  if (isFloor) {
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    roundRect(ctx, width * 0.1, floorY - 6, width * 0.8, 8, 4);
+    ctx.fill();
+    ctx.fillStyle = accentColor;
+    ctx.globalAlpha = atPeak ? 0.55 : 0.35;
+    roundRect(ctx, width * 0.1, floorY - 6, width * 0.8, 3, 2);
+    ctx.fill();
+  }
+
+  // Exercise-specific prop: Wall for wall_sit
+  if (exerciseId === 'wall_sit') {
+    const wallX = width * 0.27;
+    const wallGrad = ctx.createLinearGradient(0, 0, wallX, 0);
+    wallGrad.addColorStop(0, '#0b1424');
+    wallGrad.addColorStop(1, '#1e2f4a');
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(0, height * 0.08, wallX, floorY - height * 0.08);
+    ctx.fillStyle = accentColor;
+    ctx.globalAlpha = 0.45;
+    ctx.fillRect(wallX - 2, height * 0.08, 3, floorY - height * 0.08);
+    // Subtle brick lines on wall
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 1;
+    for (let y = height * 0.2; y < floorY; y += 22) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(wallX - 2, y);
+      ctx.stroke();
+    }
   }
   ctx.restore();
 
   if (!landmarks || landmarks.length < 29) return;
-
-  const isSideView = ['pushups', 'squats', 'lunges', 'plank', 'wall_sit', 'sit_ups', 'mountain_climbers'].includes(exerciseId);
-  const hasDumbbells = exerciseId === 'bicep_curls' || exerciseId === 'shoulder_press';
 
   const px = (idx) => ({
     x: landmarks[idx].x * width,
@@ -434,12 +455,18 @@ export function drawHumanDemoFigure(ctx, width, height, landmarks, options = {})
   const ra = px(LM.RIGHT_ANKLE);
   const nose = px(LM.NOSE);
 
-  const skinFront = '#f7cba4';
-  const skinBack = '#dfa980';
-  const pantsFront = '#334155';
-  const pantsBack = '#1e293b';
-  const shoeWhite = '#f1f5f9';
-  const unit = Math.min(width, height);
+  const HERO_SKINS = {
+    crimson: { primary: '#dc2626', primaryDark: '#991b1b', black: '#111827', blackBack: '#0b101d', metal: '#94a3b8', eye: '#f8fafc' },
+    stealth: { primary: '#0891b2', primaryDark: '#155e75', black: '#0f172a', blackBack: '#070c16', metal: '#38bdf8', eye: '#e0f2fe' },
+    volt:    { primary: '#eab308', primaryDark: '#a16207', black: '#111827', blackBack: '#0b101d', metal: '#facc15', eye: '#fefce8' }
+  };
+  const skin = HERO_SKINS[heroSkin] || HERO_SKINS.crimson;
+  const suitRed = skin.primary;
+  const suitRedDark = skin.primaryDark;
+  const suitBlack = skin.black;
+  const suitBlackBack = skin.blackBack;
+  const beltMetal = skin.metal;
+  const eyeWhite = skin.eye;
 
   const drawLimb = (a, b, thickness, color) => {
     ctx.save();
@@ -454,242 +481,373 @@ export function drawHumanDemoFigure(ctx, width, height, landmarks, options = {})
     ctx.restore();
   };
 
-  const drawSneaker = (ankle, isRight) => {
+  const drawSneaker = (ankle, isRight, tiltRad = 0) => {
     ctx.save();
-    const sw = unit * 0.095;
-    const sh = unit * 0.044;
-    const ox = isSideView ? sw * 0.25 : isRight ? sw * 0.14 : -sw * 0.14;
-    ctx.fillStyle = shoeWhite;
+    ctx.translate(ankle.x, ankle.y);
+    ctx.rotate(tiltRad);
+    const sw = unit * 0.118;
+    const sh = unit * 0.048;
+    const ox = isSideView ? sw * 0.24 : isRight ? sw * 0.12 : -sw * 0.12;
+    // Black tactical boot body
+    ctx.fillStyle = suitBlack;
     ctx.beginPath();
-    ctx.ellipse(ankle.x + ox, ankle.y + sh * 0.1, sw * 0.56, sh * 0.56, 0, 0, Math.PI * 2);
+    ctx.ellipse(ox, 0, sw * 0.56, sh * 0.54, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = accentColor;
+    // Crimson sole & ankle strap
+    ctx.fillStyle = suitRed;
+    roundRect(ctx, ox - sw * 0.54, sh * 0.14, sw * 1.08, sh * 0.34, 3);
+    ctx.fill();
+    ctx.strokeStyle = suitRed;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.ellipse(ankle.x + ox, ankle.y + sh * 0.38, sw * 0.54, sh * 0.24, 0, 0, Math.PI * 2);
+    ctx.moveTo(ox - sw * 0.22, -sh * 0.36);
+    ctx.lineTo(ox + sw * 0.22, -sh * 0.26);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  const drawDumbbell = (wrist) => {
+    ctx.save();
+    ctx.translate(wrist.x, wrist.y);
+    const barW = unit * 0.105;
+    const plateH = unit * 0.068;
+    const plateW = unit * 0.026;
+    // Metal handle
+    ctx.fillStyle = '#cbd5e1';
+    roundRect(ctx, -barW * 0.5, -3.5, barW, 7, 3.5);
     ctx.fill();
+    // Left & right weight plates
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 1.6;
+    roundRect(ctx, -barW * 0.5 - plateW * 0.45, -plateH * 0.5, plateW, plateH, 4);
+    ctx.fill();
+    ctx.stroke();
+    roundRect(ctx, barW * 0.5 - plateW * 0.55, -plateH * 0.5, plateW, plateH, 4);
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   };
 
   const drawHand = (wrist, color) => {
+    if (hasDumbbells) drawDumbbell(wrist);
     ctx.save();
-    if (hasDumbbells) {
-      const barW = unit * 0.075;
-      const plateH = unit * 0.056;
-      const plateW = unit * 0.024;
-      ctx.fillStyle = '#94a3b8';
-      roundRect(ctx, wrist.x - barW * 0.5, wrist.y - 3, barW, 6, 3);
-      ctx.fill();
-      ctx.fillStyle = '#0f172a';
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 1.5;
-      roundRect(ctx, wrist.x - barW * 0.5 - plateW * 0.4, wrist.y - plateH * 0.5, plateW, plateH, 4);
-      ctx.fill();
-      ctx.stroke();
-      roundRect(ctx, wrist.x + barW * 0.5 - plateW * 0.6, wrist.y - plateH * 0.5, plateW, plateH, 4);
-      ctx.fill();
-      ctx.stroke();
-    }
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.arc(wrist.x, wrist.y, unit * 0.032, 0, Math.PI * 2);
+    ctx.arc(wrist.x, wrist.y, unit * 0.031, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   };
 
-  // Ground shadow under hips/feet
-  const midAnkleX = (la.x + ra.x) / 2;
-  const shadowX = ['pushups', 'plank', 'sit_ups', 'mountain_climbers'].includes(exerciseId) ? (ls.x + la.x) / 2 : midAnkleX;
-  const shadowW = ['pushups', 'plank', 'sit_ups', 'mountain_climbers'].includes(exerciseId) ? width * 0.56 : width * 0.28;
+  // Sneaker tilt per exercise
+  const ankleTilt = (isLeft) => {
+    if (exerciseId === 'pushups' || exerciseId === 'plank') return 1.2;
+    if (exerciseId === 'mountain_climbers') return isLeft ? 0.5 : 1.2;
+    if (exerciseId === 'calf_raises') return wave * 0.48 * (isLeft ? -1 : 1);
+    if (exerciseId === 'sit_ups') return 0.18;
+    return 0;
+  };
+
+  // Ground shadow
+  const shadowX = isFloor ? (ls.x + la.x) * 0.5 : (la.x + ra.x) * 0.5;
+  const shadowW = isFloor ? width * 0.58 : width * 0.30;
   ctx.save();
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
   ctx.beginPath();
-  ctx.ellipse(shadowX, floorY + 1, shadowW * 0.5, unit * 0.028, 0, 0, Math.PI * 2);
+  ctx.ellipse(shadowX, floorY + 1, shadowW * 0.5, unit * 0.024, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  const legThick = unit * 0.072;
-  const armThick = unit * 0.054;
-
-  // 1) Back leg & arm for clean 3D depth on side views
-  if (isSideView) {
-    drawLimb(rh, rk, legThick * 0.96, pantsBack);
-    drawLimb(rk, ra, legThick * 0.84, pantsBack);
-    drawSneaker(ra, true);
-    drawLimb(rs, re, armThick * 0.92, '#1f2937');
-    drawLimb(re, rw, armThick * 0.84, skinBack);
-    drawHand(rw, skinBack);
-  } else {
-    drawLimb(lh, lk, legThick, pantsFront);
-    drawLimb(lk, la, legThick * 0.86, pantsFront);
-    drawSneaker(la, false);
-    drawLimb(rh, rk, legThick, pantsFront);
-    drawLimb(rk, ra, legThick * 0.86, pantsFront);
-    drawSneaker(ra, true);
+  // Optional peak ripple under feet/mat
+  if (atPeak && !isHold) {
+    ctx.save();
+    ctx.strokeStyle = accentColor;
+    ctx.globalAlpha = 0.25 * (wave - 0.65) / 0.35;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(shadowX, floorY, shadowW * (0.45 + (wave - 0.65) * 0.4), 8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 
-  // 2) Torso / sporty t-shirt
-  const midS = { x: (ls.x + rs.x) / 2, y: (ls.y + rs.y) / 2 };
-  const midH = { x: (lh.x + rh.x) / 2, y: (lh.y + rh.y) / 2 };
-  const torsoLen = Math.max(20, Math.hypot(midS.x - midH.x, midS.y - midH.y));
+  const legThick = unit * 0.072;
+  const armThick = unit * 0.052;
+  const midS = { x: (ls.x + rs.x) * 0.5, y: (ls.y + rs.y) * 0.5 };
+  const midH = { x: (lh.x + rh.x) * 0.5, y: (lh.y + rh.y) * 0.5 };
+
+  // 1) Back leg & arm for clean 3D depth on side views (red-and-black tactical suit)
+  if (isSideView) {
+    drawLimb(rh, rk, legThick * 0.94, suitRedDark);
+    drawLimb(rk, ra, legThick * 0.84, suitBlackBack);
+    drawSneaker(ra, true, ankleTilt(false));
+    drawLimb(rs, re, armThick * 0.9, suitRedDark);
+    drawLimb(re, rw, armThick * 0.82, suitBlackBack);
+    drawHand(rw, suitBlackBack);
+  } else {
+    drawLimb(lh, lk, legThick, suitRed);
+    drawLimb(lk, la, legThick * 0.86, suitBlack);
+    // Knee pads
+    ctx.save();
+    ctx.fillStyle = suitBlack;
+    ctx.beginPath();
+    ctx.arc(lk.x, lk.y, legThick * 0.48, 0, Math.PI * 2);
+    ctx.arc(rk.x, rk.y, legThick * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    drawSneaker(la, false, ankleTilt(true));
+    drawLimb(rh, rk, legThick, suitRed);
+    drawLimb(rk, ra, legThick * 0.86, suitBlack);
+    drawSneaker(ra, true, ankleTilt(false));
+  }
+
+  // Subtle active-muscle glow ring during peak effort
+  if (atPeak) {
+    ctx.save();
+    ctx.fillStyle = accentColor;
+    ctx.globalAlpha = 0.18;
+    const focusPt = ['bicep_curls', 'shoulder_press', 'pushups'].includes(exerciseId)
+      ? { x: (le.x + re.x) * 0.5, y: (le.y + re.y) * 0.5 }
+      : ['plank', 'sit_ups'].includes(exerciseId)
+        ? midH
+        : { x: (lk.x + rk.x) * 0.5, y: (lk.y + rk.y) * 0.5 };
+    ctx.beginPath();
+    ctx.arc(focusPt.x, focusPt.y, unit * 0.14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 2) Masked neck connecting torso to head
+  drawLimb(midS, nose, unit * 0.05, suitBlack);
+
+  // 3) Torso / red-and-black tactical suit with harness & utility belt
   ctx.save();
   if (isSideView) {
-    // Chunky rounded capsule torso along spine
-    ctx.strokeStyle = accentColor;
-    ctx.lineWidth = unit * 0.145;
+    ctx.strokeStyle = suitRed;
+    ctx.lineWidth = unit * 0.128;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(midH.x, midH.y);
     ctx.lineTo(midS.x, midS.y);
     ctx.stroke();
-    // Shorts cap at hip
-    ctx.fillStyle = pantsFront;
+
+    // Black tactical side armor stripe along torso
+    ctx.strokeStyle = suitBlack;
+    ctx.lineWidth = unit * 0.04;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(midH.x + (midS.x - midH.x) * 0.15, midH.y + (midS.y - midH.y) * 0.15);
+    ctx.lineTo(midH.x + (midS.x - midH.x) * 0.85, midH.y + (midS.y - midH.y) * 0.85);
+    ctx.stroke();
+
+    // Utility belt hip cap
+    ctx.fillStyle = suitBlack;
     ctx.beginPath();
     ctx.arc(midH.x, midH.y, unit * 0.068, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = beltMetal;
+    ctx.beginPath();
+    ctx.arc(midH.x, midH.y, unit * 0.022, 0, Math.PI * 2);
+    ctx.fill();
   } else {
-    // Broad athletic shirt polygon for front view
-    const halfS = Math.max(unit * 0.095, Math.abs(rs.x - ls.x) * 0.56);
-    const halfH = Math.max(unit * 0.072, Math.abs(rh.x - lh.x) * 0.58);
-    ctx.fillStyle = accentColor;
+    const halfS = Math.max(unit * 0.102, Math.abs(rs.x - ls.x) * 0.6);
+    const halfH = Math.max(unit * 0.074, Math.abs(rh.x - lh.x) * 0.6);
+    ctx.fillStyle = suitRed;
     ctx.beginPath();
     ctx.moveTo(midS.x - halfS, midS.y - unit * 0.015);
     ctx.lineTo(midS.x + halfS, midS.y - unit * 0.015);
-    ctx.lineTo(midH.x + halfH, midH.y + unit * 0.018);
-    ctx.lineTo(midH.x - halfH, midH.y + unit * 0.018);
+    ctx.lineTo(midH.x + halfH, midH.y + unit * 0.02);
+    ctx.lineTo(midH.x - halfH, midH.y + unit * 0.02);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = accentColor;
-    ctx.lineWidth = unit * 0.04;
+    ctx.strokeStyle = suitRed;
+    ctx.lineWidth = unit * 0.036;
     ctx.lineJoin = 'round';
     ctx.stroke();
-    // Shorts band
-    ctx.fillStyle = pantsFront;
-    roundRect(ctx, midH.x - halfH - 2, midH.y - unit * 0.01, (halfH + 2) * 2, unit * 0.088, unit * 0.032);
+
+    // Black tactical chest harness (crossed straps + side panels)
+    ctx.strokeStyle = suitBlack;
+    ctx.lineWidth = Math.max(3, unit * 0.028);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(midS.x - halfS * 0.72, midS.y + unit * 0.01);
+    ctx.lineTo(midH.x + halfH * 0.62, midH.y - unit * 0.02);
+    ctx.moveTo(midS.x + halfS * 0.72, midS.y + unit * 0.01);
+    ctx.lineTo(midH.x - halfH * 0.62, midH.y - unit * 0.02);
+    ctx.stroke();
+
+    // Tactical utility belt + silver buckle + side pouches
+    ctx.fillStyle = suitBlack;
+    roundRect(ctx, midH.x - halfH - 3, midH.y - unit * 0.022, (halfH + 3) * 2, unit * 0.088, unit * 0.024);
+    ctx.fill();
+    // Belt buckle (clean geometric octagon/circle, no copyrighted logo)
+    ctx.fillStyle = suitRed;
+    ctx.strokeStyle = beltMetal;
+    ctx.lineWidth = 1.6;
+    roundRect(ctx, midH.x - unit * 0.026, midH.y - unit * 0.008, unit * 0.052, unit * 0.052, 4);
+    ctx.fill();
+    ctx.stroke();
+    // Side pouches
+    ctx.fillStyle = '#374151';
+    roundRect(ctx, midH.x - halfH + 1, midH.y - unit * 0.005, unit * 0.028, unit * 0.042, 2);
+    ctx.fill();
+    roundRect(ctx, midH.x + halfH - unit * 0.028 - 1, midH.y - unit * 0.005, unit * 0.028, unit * 0.042, 2);
     ctx.fill();
   }
   ctx.restore();
 
-  // Subtle white athletic stripe on shirt
-  ctx.save();
-  ctx.strokeStyle = 'rgba(248, 250, 252, 0.25)';
-  ctx.lineWidth = 2.5;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(midS.x + (midH.x - midS.x) * 0.35, midS.y + (midH.y - midS.y) * 0.35);
-  ctx.lineTo(midS.x + (midH.x - midS.x) * 0.62, midS.y + (midH.y - midS.y) * 0.62);
-  ctx.stroke();
-  ctx.restore();
-
-  // 3) Emoji-style friendly head with headband
-  const headR = Math.max(12, Math.min(26, unit * 0.086));
-  const headCenter = isSideView
-    ? { x: nose.x - headR * 0.1, y: nose.y }
-    : { x: nose.x, y: nose.y };
-
-  ctx.save();
-  // Head circle
-  ctx.fillStyle = skinFront;
-  ctx.beginPath();
-  ctx.arc(headCenter.x, headCenter.y, headR, 0, Math.PI * 2);
-  ctx.fill();
-  // Hair cap
-  ctx.fillStyle = '#0f172a';
-  ctx.beginPath();
-  ctx.arc(headCenter.x, headCenter.y - headR * 0.12, headR * 0.96, Math.PI * 1.05, Math.PI * 1.95);
-  ctx.fill();
-  // Sporty headband matching exercise accent
-  ctx.strokeStyle = accentColor;
-  ctx.lineWidth = Math.max(3, headR * 0.24);
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(headCenter.x - headR * 0.86, headCenter.y - headR * 0.36);
-  ctx.quadraticCurveTo(headCenter.x, headCenter.y - headR * 0.5, headCenter.x + headR * 0.86, headCenter.y - headR * 0.36);
-  ctx.stroke();
-    // Cute eyes & dynamic expression (determined effort at peak, smile otherwise)
-    ctx.fillStyle = '#0f172a';
-    if (isSideView) {
-      ctx.beginPath();
-      ctx.arc(headCenter.x + headR * 0.36, headCenter.y - headR * 0.02, Math.max(1.8, headR * 0.11), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#7c3f2c';
-      ctx.lineWidth = 1.8;
-      if (atPeak) {
-        // Focused "O" / grit effort mouth
-        ctx.beginPath();
-        ctx.ellipse(headCenter.x + headR * 0.36, headCenter.y + headR * 0.25, headR * 0.12, headR * 0.09, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      } else {
-        ctx.beginPath();
-        ctx.arc(headCenter.x + headR * 0.3, headCenter.y + headR * 0.2, headR * 0.26, 0.15, Math.PI * 0.55);
-        ctx.stroke();
-      }
-    } else {
-      const eyeY = headCenter.y - headR * 0.02;
-      const eyeDx = headR * 0.32;
-      const eyeR = Math.max(1.8, headR * 0.11);
-      ctx.beginPath();
-      ctx.arc(headCenter.x - eyeDx, eyeY, eyeR, 0, Math.PI * 2);
-      ctx.arc(headCenter.x + eyeDx, eyeY, eyeR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#7c3f2c';
-      ctx.lineWidth = 1.8;
-      if (atPeak) {
-        // Energized open grin at peak rep
-        ctx.fillStyle = '#7c3f2c';
-        ctx.beginPath();
-        ctx.arc(headCenter.x, headCenter.y + headR * 0.2, headR * 0.24, 0, Math.PI);
-        ctx.fill();
-      } else {
-        ctx.beginPath();
-        ctx.arc(headCenter.x, headCenter.y + headR * 0.15, headR * 0.32, 0.2, Math.PI - 0.2);
-        ctx.stroke();
-      }
-    }
-    // Cute animated sweat droplet during peak effort
-    if (atPeak) {
-      ctx.fillStyle = '#38bdf8';
-      const dx = isSideView ? headCenter.x - headR * 0.52 : headCenter.x + headR * 0.92;
-      const dy = headCenter.y - headR * 0.2 + (wave - 0.72) * 14;
-      ctx.beginPath();
-      ctx.moveTo(dx, dy - 5);
-      ctx.quadraticCurveTo(dx + 4, dy + 1, dx, dy + 4);
-      ctx.quadraticCurveTo(dx - 4, dy + 1, dx, dy - 5);
-      ctx.fill();
-    }
-    ctx.restore();
-
-  // 4) Front leg & arms (rendered on top of torso for natural overlap)
+  // 4) Iconic red-and-black masked head with animated white eyes
+  const headR = Math.max(12, Math.min(24, unit * 0.082));
+  let headAngle = 0;
   if (isSideView) {
-    drawLimb(lh, lk, legThick, pantsFront);
-    drawLimb(lk, la, legThick * 0.88, pantsFront);
-    drawSneaker(la, false);
-    const lMid = { x: (ls.x + le.x) * 0.5, y: (ls.y + le.y) * 0.5 };
-    drawLimb(ls, lMid, armThick * 1.15, accentColor);
-    drawLimb(lMid, le, armThick * 0.9, skinFront);
-    drawLimb(le, lw, armThick * 0.86, skinFront);
-    drawHand(lw, skinFront);
-  } else {
-    // Left arm
-    const lMid = { x: (ls.x + le.x) * 0.5, y: (ls.y + le.y) * 0.5 };
-    drawLimb(ls, lMid, armThick * 1.15, accentColor);
-    drawLimb(lMid, le, armThick * 0.9, skinFront);
-    drawLimb(le, lw, armThick * 0.86, skinFront);
-    drawHand(lw, skinFront);
-    // Right arm
-    const rMid = { x: (rs.x + re.x) * 0.5, y: (rs.y + re.y) * 0.5 };
-    drawLimb(rs, rMid, armThick * 1.15, accentColor);
-    drawLimb(rMid, re, armThick * 0.9, skinFront);
-    drawLimb(re, rw, armThick * 0.86, skinFront);
-    drawHand(rw, skinFront);
+    if (exerciseId === 'pushups' || exerciseId === 'plank' || exerciseId === 'mountain_climbers') {
+      headAngle = 0.55;
+    } else if (exerciseId === 'sit_ups') {
+      headAngle = -0.95 + wave * 0.8;
+    } else if (exerciseId === 'squats') {
+      headAngle = wave * 0.14;
+    }
   }
 
-  // Subtle live effort corner counter inside demo canvas
+  ctx.save();
+  ctx.translate(nose.x, nose.y);
+  ctx.rotate(headAngle);
+  // Crimson mask base
+  ctx.fillStyle = suitRed;
+  ctx.beginPath();
+  ctx.arc(0, 0, headR, 0, Math.PI * 2);
+  ctx.fill();
+  // Subtle dark crimson seam line down crown
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(0, 0, headR * 0.96, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.stroke();
+
+  // Expressive black eye patches + crisp white hero eyes
+  if (isSideView) {
+    // Side-view swept black patch
+    ctx.fillStyle = suitBlack;
+    ctx.beginPath();
+    ctx.moveTo(headR * 0.06, -headR * 0.34);
+    ctx.quadraticCurveTo(headR * 0.72, -headR * 0.42, headR * 0.84, -headR * 0.04);
+    ctx.quadraticCurveTo(headR * 0.66, headR * 0.32, headR * 0.08, headR * 0.22);
+    ctx.closePath();
+    ctx.fill();
+    // Animated white eye (narrows into focused squint at peak)
+    ctx.fillStyle = eyeWhite;
+    ctx.beginPath();
+    if (atPeak) {
+      ctx.moveTo(headR * 0.24, -headR * 0.06);
+      ctx.lineTo(headR * 0.7, -headR * 0.16);
+      ctx.lineTo(headR * 0.56, headR * 0.09);
+      ctx.closePath();
+    } else {
+      ctx.ellipse(headR * 0.48, -headR * 0.04, headR * 0.21, headR * 0.11, -0.18, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  } else {
+    // Left black eye patch
+    ctx.fillStyle = suitBlack;
+    ctx.beginPath();
+    ctx.moveTo(-headR * 0.12, -headR * 0.14);
+    ctx.quadraticCurveTo(-headR * 0.42, -headR * 0.56, -headR * 0.78, -headR * 0.22);
+    ctx.quadraticCurveTo(-headR * 0.72, headR * 0.32, -headR * 0.14, headR * 0.24);
+    ctx.closePath();
+    ctx.fill();
+    // Right black eye patch
+    ctx.beginPath();
+    ctx.moveTo(headR * 0.12, -headR * 0.14);
+    ctx.quadraticCurveTo(headR * 0.42, -headR * 0.56, headR * 0.78, -headR * 0.22);
+    ctx.quadraticCurveTo(headR * 0.72, headR * 0.32, headR * 0.14, headR * 0.24);
+    ctx.closePath();
+    ctx.fill();
+
+    // Animated white eyes (sharp focused squint at peak effort, lively eyes otherwise)
+    ctx.fillStyle = eyeWhite;
+    if (atPeak) {
+      ctx.beginPath();
+      ctx.moveTo(-headR * 0.22, -headR * 0.02);
+      ctx.lineTo(-headR * 0.62, -headR * 0.18);
+      ctx.lineTo(-headR * 0.46, headR * 0.1);
+      ctx.closePath();
+      ctx.moveTo(headR * 0.22, -headR * 0.02);
+      ctx.lineTo(headR * 0.62, -headR * 0.18);
+      ctx.lineTo(headR * 0.46, headR * 0.1);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.ellipse(-headR * 0.42, -headR * 0.04, headR * 0.19, headR * 0.1, 0.24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(headR * 0.42, -headR * 0.04, headR * 0.19, headR * 0.1, -0.24, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Sweat droplet during peak effort
+  if (atPeak) {
+    ctx.fillStyle = '#38bdf8';
+    const dx = isSideView ? -headR * 0.56 : headR * 0.94;
+    const dy = -headR * 0.18 + (wave - 0.68) * 12;
+    ctx.beginPath();
+    ctx.moveTo(dx, dy - 5);
+    ctx.quadraticCurveTo(dx + 4, dy + 1, dx, dy + 4);
+    ctx.quadraticCurveTo(dx - 4, dy + 1, dx, dy - 5);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 5) Front leg & arms (red upper suit + black knee pad, bracer & gloves)
+  if (isSideView) {
+    drawLimb(lh, lk, legThick, suitRed);
+    ctx.save();
+    ctx.fillStyle = suitBlack;
+    ctx.beginPath();
+    ctx.arc(lk.x, lk.y, legThick * 0.46, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    drawLimb(lk, la, legThick * 0.86, suitBlack);
+    drawSneaker(la, false, ankleTilt(true));
+    const lMid = { x: (ls.x + le.x) * 0.5, y: (ls.y + le.y) * 0.5 };
+    drawLimb(ls, lMid, armThick * 1.12, suitBlack);
+    drawLimb(lMid, le, armThick * 0.92, suitRed);
+    drawLimb(le, lw, armThick * 0.86, suitBlack);
+    drawHand(lw, suitBlack);
+  } else {
+    const lMid = { x: (ls.x + le.x) * 0.5, y: (ls.y + le.y) * 0.5 };
+    drawLimb(ls, lMid, armThick * 1.12, suitBlack);
+    drawLimb(lMid, le, armThick * 0.92, suitRed);
+    drawLimb(le, lw, armThick * 0.86, suitBlack);
+    drawHand(lw, suitBlack);
+    const rMid = { x: (rs.x + re.x) * 0.5, y: (rs.y + re.y) * 0.5 };
+    drawLimb(rs, rMid, armThick * 1.12, suitBlack);
+    drawLimb(rMid, re, armThick * 0.92, suitRed);
+    drawLimb(re, rw, armThick * 0.86, suitBlack);
+    drawHand(rw, suitBlack);
+  }
+
+  // Plank flat-back alignment guide line
+  if (exerciseId === 'plank') {
+    ctx.save();
+    ctx.strokeStyle = accentColor;
+    ctx.globalAlpha = 0.55;
+    ctx.setLineDash([5, 5]);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(la.x, la.y - unit * 0.08);
+    ctx.lineTo(ls.x, ls.y - unit * 0.08);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Rep badge inside demo canvas
   if (demoReps > 0) {
     ctx.save();
     ctx.font = 'bold 12px system-ui, -apple-system, sans-serif';
     const label = `REP ${demoReps}`;
     const tw = ctx.measureText(label).width;
-    ctx.fillStyle = 'rgba(7, 12, 22, 0.78)';
+    ctx.fillStyle = 'rgba(7, 12, 22, 0.82)';
     ctx.strokeStyle = accentColor;
     ctx.lineWidth = 1.5;
     roundRect(ctx, width - tw - 24, 10, tw + 16, 22, 11);
@@ -700,41 +858,123 @@ export function drawHumanDemoFigure(ctx, width, height, landmarks, options = {})
     ctx.restore();
   }
 
-  // Animated directional motion chevron (no joint dots!)
+  // Left indicator: breathing HOLD pill for isometric holds, chevron for dynamic reps
   ctx.save();
-  const goingDown = phaseT < 0.5;
-  const arrowX = width * 0.11;
-  const arrowY = height * (goingDown ? 0.38 + wave * 0.24 : 0.62 - (1 - wave) * 0.24);
-  ctx.strokeStyle = accentColor;
-  ctx.globalAlpha = 0.75;
-  ctx.lineWidth = 3;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  if (goingDown) {
-    ctx.moveTo(arrowX - 6, arrowY - 4);
-    ctx.lineTo(arrowX, arrowY + 3);
-    ctx.lineTo(arrowX + 6, arrowY - 4);
+  if (isHold) {
+    ctx.fillStyle = 'rgba(7, 12, 22, 0.78)';
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, 10, 10, 56, 22, 11);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = accentColor;
+    ctx.font = 'bold 11px system-ui, -apple-system, sans-serif';
+    ctx.fillText('HOLD', 22, 25);
   } else {
-    ctx.moveTo(arrowX - 6, arrowY + 4);
-    ctx.lineTo(arrowX, arrowY - 3);
-    ctx.lineTo(arrowX + 6, arrowY + 4);
+    const goingDown = phaseT < 0.5;
+    const arrowX = width * 0.09;
+    const arrowY = height * (goingDown ? 0.38 + wave * 0.24 : 0.62 - (1 - wave) * 0.24);
+    ctx.strokeStyle = accentColor;
+    ctx.globalAlpha = 0.75;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    if (goingDown) {
+      ctx.moveTo(arrowX - 6, arrowY - 4);
+      ctx.lineTo(arrowX, arrowY + 3);
+      ctx.lineTo(arrowX + 6, arrowY - 4);
+    } else {
+      ctx.moveTo(arrowX - 6, arrowY + 4);
+      ctx.lineTo(arrowX, arrowY - 3);
+      ctx.lineTo(arrowX + 6, arrowY + 4);
+    }
+    ctx.stroke();
   }
-  ctx.stroke();
   ctx.restore();
-
-  // Remove unused vars
-  void torsoLen;
-  void midAnkleX;
 }
 
 /**
- * Generates realistic animated MediaPipe-format landmarks for Demo Mode
- * so users can experience live angle tracking & rep counting without a webcam.
+ * Subtle dashed body framing silhouette drawn on the live camera canvas
+ * so users know how far back to stand (first few seconds or when out of frame).
+ */
+export function drawFramingSilhouette(ctx, width, height, accentColor = '#22c55e', isFloor = false, message = 'Step back until your full body fits') {
+  ctx.save();
+  ctx.strokeStyle = accentColor;
+  ctx.fillStyle = 'rgba(7, 12, 22, 0.22)';
+  ctx.globalAlpha = 0.62;
+  ctx.setLineDash([8, 7]);
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const cx = width * 0.5;
+  const cy = height * 0.5;
+  const u = Math.min(width, height);
+
+  if (isFloor) {
+    // Horizontal side-view guide box for floor exercises
+    const bw = Math.min(width * 0.78, u * 0.92);
+    const bh = u * 0.36;
+    roundRect(ctx, cx - bw * 0.5, cy + bh * 0.1, bw, bh, 22);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    // Standing human outline
+    const headR = u * 0.085;
+    const headY = height * 0.16;
+    ctx.beginPath();
+    ctx.arc(cx, headY, headR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Torso
+    const sY = headY + headR + u * 0.03;
+    const hY = height * 0.54;
+    ctx.beginPath();
+    ctx.moveTo(cx - u * 0.15, sY);
+    ctx.lineTo(cx + u * 0.15, sY);
+    ctx.lineTo(cx + u * 0.11, hY);
+    ctx.lineTo(cx - u * 0.11, hY);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Legs
+    ctx.beginPath();
+    ctx.moveTo(cx - u * 0.09, hY);
+    ctx.lineTo(cx - u * 0.12, height * 0.88);
+    ctx.moveTo(cx + u * 0.09, hY);
+    ctx.lineTo(cx + u * 0.12, height * 0.88);
+    ctx.stroke();
+  }
+
+  // Helper pill at top
+  if (message) {
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 0.92;
+    ctx.font = '600 13px system-ui, -apple-system, sans-serif';
+    const tw = ctx.measureText(message).width;
+    const px = (width - tw - 24) * 0.5;
+    const py = Math.max(12, height * 0.04);
+    ctx.fillStyle = 'rgba(7, 12, 22, 0.78)';
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, px, py, tw + 24, 28, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(message, px + 12, py + 19);
+  }
+  ctx.restore();
+}
+
+/**
+ * Generates biomechanically accurate, constant-limb-length landmarks for Demo Mode.
  */
 export function generateDemoPose(exerciseId, phaseT) {
-  // phaseT goes 0..1 repeatedly; wave goes 0 (start) -> 1 (peak) -> 0 (start)
   const wave = 0.5 - 0.5 * Math.cos(phaseT * Math.PI * 2);
+  const alt = Math.sin(phaseT * Math.PI * 2); // -1..1 alternating left/right
+  const leftDrive = Math.max(0, alt);
+  const rightDrive = Math.max(0, -alt);
   const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0.99 }));
 
   const set = (idx, x, y) => {
@@ -742,200 +982,221 @@ export function generateDemoPose(exerciseId, phaseT) {
   };
 
   if (exerciseId === 'pushups') {
-    // Side view push-up facing right (straight ~178° at top, ~78° at bottom)
-    const drop = wave * 0.17;
-    const ankleY = 0.83;
-    const hipY = 0.61 + drop * 0.66;
-    const shoulderY = 0.48 + drop;
-    set(LM.LEFT_ANKLE, 0.24, ankleY);
-    set(LM.RIGHT_ANKLE, 0.24, ankleY);
-    set(LM.LEFT_KNEE, 0.37, 0.72 + drop * 0.33);
-    set(LM.RIGHT_KNEE, 0.37, 0.72 + drop * 0.33);
-    set(LM.LEFT_HIP, 0.50, hipY);
-    set(LM.RIGHT_HIP, 0.50, hipY);
-    set(LM.LEFT_SHOULDER, 0.67, shoulderY);
-    set(LM.RIGHT_SHOULDER, 0.67, shoulderY);
-    set(LM.NOSE, 0.74, shoulderY - 0.06);
-    set(LM.LEFT_WRIST, 0.68, 0.83);
-    set(LM.RIGHT_WRIST, 0.68, 0.83);
-    set(LM.LEFT_ELBOW, 0.675 - wave * 0.13, 0.655 + drop * 0.38);
-    set(LM.RIGHT_ELBOW, 0.675 - wave * 0.13, 0.655 + drop * 0.38);
+    // True rigid-body pivot around toes (straight plank line from ankle to shoulder)
+    const ax = 0.22;
+    const ay = 0.83;
+    const angle = 0.44 - wave * 0.26; // radians above floor (lower at bottom)
+    const bodyLen = 0.48;
+    const hipLen = 0.27;
+    const hx = ax + Math.cos(angle) * hipLen;
+    const hy = ay - Math.sin(angle) * hipLen;
+    const sx = ax + Math.cos(angle) * bodyLen;
+    const sy = ay - Math.sin(angle) * bodyLen;
+    const kx = ax + Math.cos(angle) * 0.14;
+    const ky = ay - Math.sin(angle) * 0.14;
+    const wx = ax + Math.cos(0.44) * bodyLen + 0.01;
+    const wy = 0.83;
+    const ex = (sx + wx) * 0.5 - wave * 0.11;
+    const ey = (sy + wy) * 0.5 + wave * 0.03;
+    set(LM.LEFT_ANKLE, ax, ay);
+    set(LM.RIGHT_ANKLE, ax, ay);
+    set(LM.LEFT_KNEE, kx, ky);
+    set(LM.RIGHT_KNEE, kx, ky);
+    set(LM.LEFT_HIP, hx, hy);
+    set(LM.RIGHT_HIP, hx, hy);
+    set(LM.LEFT_SHOULDER, sx, sy);
+    set(LM.RIGHT_SHOULDER, sx, sy);
+    set(LM.NOSE, sx + Math.cos(angle) * 0.085, sy - Math.sin(angle) * 0.085 - 0.02);
+    set(LM.LEFT_WRIST, wx, wy);
+    set(LM.RIGHT_WRIST, wx, wy);
+    set(LM.LEFT_ELBOW, ex, ey);
+    set(LM.RIGHT_ELBOW, ex, ey);
   } else if (exerciseId === 'squats') {
-    // Side-angled squat (~174° standing tall, ~80° at bottom)
     const drop = wave * 0.19;
     const hipY = 0.49 + drop;
-    const kneeX = 0.50 + wave * 0.09;
-    const kneeY = 0.67 + drop * 0.18;
-    set(LM.LEFT_ANKLE, 0.49, 0.85);
-    set(LM.RIGHT_ANKLE, 0.51, 0.85);
+    const kneeX = 0.50 + wave * 0.095;
+    const kneeY = 0.67 + drop * 0.16;
+    const sX = 0.50 + wave * 0.01;
+    const sY = 0.26 + drop * 0.88;
+    set(LM.LEFT_ANKLE, 0.49, 0.84);
+    set(LM.RIGHT_ANKLE, 0.51, 0.84);
     set(LM.LEFT_KNEE, kneeX, kneeY);
     set(LM.RIGHT_KNEE, kneeX - 0.015, kneeY);
-    set(LM.LEFT_HIP, 0.49 - wave * 0.11, hipY);
-    set(LM.RIGHT_HIP, 0.505 - wave * 0.11, hipY);
-    set(LM.LEFT_SHOULDER, 0.495 - wave * 0.03, 0.27 + drop * 0.90);
-    set(LM.RIGHT_SHOULDER, 0.51 - wave * 0.03, 0.27 + drop * 0.90);
-    set(LM.NOSE, 0.515, 0.20 + drop * 0.90);
-    set(LM.LEFT_ELBOW, 0.55 + wave * 0.06, 0.37 + drop * 0.85);
-    set(LM.RIGHT_ELBOW, 0.57 + wave * 0.06, 0.37 + drop * 0.85);
-    set(LM.LEFT_WRIST, 0.60 + wave * 0.11, 0.42 + drop * 0.72);
-    set(LM.RIGHT_WRIST, 0.62 + wave * 0.11, 0.42 + drop * 0.72);
+    set(LM.LEFT_HIP, 0.49 - wave * 0.12, hipY);
+    set(LM.RIGHT_HIP, 0.505 - wave * 0.12, hipY);
+    set(LM.LEFT_SHOULDER, sX, sY);
+    set(LM.RIGHT_SHOULDER, sX + 0.01, sY);
+    set(LM.NOSE, sX + 0.025, sY - 0.085);
+    set(LM.LEFT_ELBOW, sX + 0.08 + wave * 0.04, sY + 0.08);
+    set(LM.RIGHT_ELBOW, sX + 0.09 + wave * 0.04, sY + 0.08);
+    set(LM.LEFT_WRIST, sX + 0.14 + wave * 0.08, sY + 0.10 - wave * 0.03);
+    set(LM.RIGHT_WRIST, sX + 0.15 + wave * 0.08, sY + 0.10 - wave * 0.03);
   } else if (exerciseId === 'jumping_jacks') {
-    const jump = wave * 0.04;
-    const spread = wave * 0.13;
-    const armY = 0.54 - wave * 0.40;
-    const wristX = 0.14 - wave * 0.04;
-    set(LM.NOSE, 0.5, 0.20 - jump);
+    const jump = wave * 0.045;
+    const spread = wave * 0.14;
+    const armY = 0.55 - wave * 0.44;
+    const elbowSpread = wave * 0.10;
+    const wristX = 0.14 - wave * 0.045;
+    set(LM.NOSE, 0.5, 0.19 - jump);
     set(LM.LEFT_SHOULDER, 0.43, 0.28 - jump);
     set(LM.RIGHT_SHOULDER, 0.57, 0.28 - jump);
-    set(LM.LEFT_ELBOW, 0.36 - wave * 0.09, 0.41 - wave * 0.20 - jump);
-    set(LM.RIGHT_ELBOW, 0.64 + wave * 0.09, 0.41 - wave * 0.20 - jump);
-    set(LM.LEFT_WRIST, 0.5 - wristX - (1 - wave) * 0.02, armY - jump);
-    set(LM.RIGHT_WRIST, 0.5 + wristX + (1 - wave) * 0.02, armY - jump);
+    set(LM.LEFT_ELBOW, 0.36 - elbowSpread, 0.41 - wave * 0.21 - jump);
+    set(LM.RIGHT_ELBOW, 0.64 + elbowSpread, 0.41 - wave * 0.21 - jump);
+    set(LM.LEFT_WRIST, 0.5 - wristX - (1 - wave) * 0.01, armY - jump);
+    set(LM.RIGHT_WRIST, 0.5 + wristX + (1 - wave) * 0.01, armY - jump);
     set(LM.LEFT_HIP, 0.45, 0.51 - jump);
     set(LM.RIGHT_HIP, 0.55, 0.51 - jump);
-    set(LM.LEFT_KNEE, 0.45 - spread * 0.65, 0.68 - jump);
-    set(LM.RIGHT_KNEE, 0.55 + spread * 0.65, 0.68 - jump);
-    set(LM.LEFT_ANKLE, 0.46 - spread, 0.85 - jump);
-    set(LM.RIGHT_ANKLE, 0.54 + spread, 0.85 - jump);
+    set(LM.LEFT_KNEE, 0.45 - spread * 0.6, 0.68 - jump);
+    set(LM.RIGHT_KNEE, 0.55 + spread * 0.6, 0.68 - jump);
+    set(LM.LEFT_ANKLE, 0.46 - spread, 0.84 - jump);
+    set(LM.RIGHT_ANKLE, 0.54 + spread, 0.84 - jump);
   } else if (exerciseId === 'lunges') {
-    const drop = wave * 0.19;
-    set(LM.NOSE, 0.51, 0.20 + drop);
+    // Clean upright lunge: front knee stacked over ankle, back knee drops toward floor
+    const drop = wave * 0.18;
+    set(LM.NOSE, 0.50, 0.19 + drop);
     set(LM.LEFT_SHOULDER, 0.49, 0.28 + drop);
-    set(LM.RIGHT_SHOULDER, 0.53, 0.28 + drop);
+    set(LM.RIGHT_SHOULDER, 0.51, 0.28 + drop);
     set(LM.LEFT_HIP, 0.49, 0.50 + drop);
-    set(LM.RIGHT_HIP, 0.53, 0.50 + drop);
-    set(LM.LEFT_KNEE, 0.57 + wave * 0.07, 0.68 + drop * 0.12);
-    set(LM.LEFT_ANKLE, 0.62, 0.85);
-    set(LM.RIGHT_KNEE, 0.42 - wave * 0.03, 0.68 + drop * 0.75);
-    set(LM.RIGHT_ANKLE, 0.32, 0.84);
+    set(LM.RIGHT_HIP, 0.51, 0.50 + drop);
+    set(LM.LEFT_KNEE, 0.59 + wave * 0.04, 0.67 + drop * 0.12);
+    set(LM.LEFT_ANKLE, 0.63, 0.84);
+    set(LM.RIGHT_KNEE, 0.41 - wave * 0.02, 0.67 + drop * 0.82);
+    set(LM.RIGHT_ANKLE, 0.30, 0.83);
     set(LM.LEFT_ELBOW, 0.46, 0.41 + drop);
-    set(LM.RIGHT_ELBOW, 0.56, 0.41 + drop);
+    set(LM.RIGHT_ELBOW, 0.54, 0.41 + drop);
     set(LM.LEFT_WRIST, 0.50, 0.50 + drop);
-    set(LM.RIGHT_WRIST, 0.54, 0.50 + drop);
+    set(LM.RIGHT_WRIST, 0.53, 0.50 + drop);
   } else if (exerciseId === 'bicep_curls') {
-    set(LM.NOSE, 0.5, 0.22);
-    set(LM.LEFT_SHOULDER, 0.41, 0.32);
-    set(LM.RIGHT_SHOULDER, 0.59, 0.32);
-    set(LM.LEFT_HIP, 0.43, 0.58);
-    set(LM.RIGHT_HIP, 0.57, 0.58);
-    set(LM.LEFT_KNEE, 0.43, 0.76);
-    set(LM.RIGHT_KNEE, 0.57, 0.76);
-    set(LM.LEFT_ANKLE, 0.43, 0.86);
-    set(LM.RIGHT_ANKLE, 0.57, 0.86);
-    set(LM.LEFT_ELBOW, 0.38, 0.49);
-    set(LM.RIGHT_ELBOW, 0.62, 0.49);
-    // Curl forearm smoothly upward
-    const curlAngle = (1 - wave) * (Math.PI * 0.55) - wave * (Math.PI * 0.38);
-    set(LM.LEFT_WRIST, 0.38 - Math.cos(curlAngle) * 0.06, 0.49 + Math.sin(curlAngle) * 0.16);
-    set(LM.RIGHT_WRIST, 0.62 + Math.cos(curlAngle) * 0.06, 0.49 + Math.sin(curlAngle) * 0.16);
-  } else if (exerciseId === 'high_knees') {
-    const leftUp = wave;
+    // Elbows tucked neatly by ribs; forearms curl straight UP toward shoulders
     set(LM.NOSE, 0.5, 0.20);
+    set(LM.LEFT_SHOULDER, 0.41, 0.31);
+    set(LM.RIGHT_SHOULDER, 0.59, 0.31);
+    set(LM.LEFT_HIP, 0.43, 0.56);
+    set(LM.RIGHT_HIP, 0.57, 0.56);
+    set(LM.LEFT_KNEE, 0.43, 0.72);
+    set(LM.RIGHT_KNEE, 0.57, 0.72);
+    set(LM.LEFT_ANKLE, 0.43, 0.84);
+    set(LM.RIGHT_ANKLE, 0.57, 0.84);
+    set(LM.LEFT_ELBOW, 0.38, 0.47);
+    set(LM.RIGHT_ELBOW, 0.62, 0.47);
+    const curlLift = wave * 0.26;
+    const curlIn = Math.sin(wave * Math.PI) * 0.025;
+    set(LM.LEFT_WRIST, 0.38 - curlIn, 0.62 - curlLift);
+    set(LM.RIGHT_WRIST, 0.62 + curlIn, 0.62 - curlLift);
+  } else if (exerciseId === 'high_knees') {
+    // Alternating left & right knees with opposite arm pump!
+    set(LM.NOSE, 0.5, 0.19);
     set(LM.LEFT_SHOULDER, 0.43, 0.28);
     set(LM.RIGHT_SHOULDER, 0.57, 0.28);
     set(LM.LEFT_HIP, 0.45, 0.50);
     set(LM.RIGHT_HIP, 0.55, 0.50);
-    set(LM.LEFT_KNEE, 0.44, 0.68 - leftUp * 0.25);
-    set(LM.LEFT_ANKLE, 0.44, 0.85 - leftUp * 0.23);
-    set(LM.RIGHT_KNEE, 0.56, 0.68);
-    set(LM.RIGHT_ANKLE, 0.56, 0.85);
-    set(LM.LEFT_ELBOW, 0.39, 0.40);
-    set(LM.RIGHT_ELBOW, 0.61, 0.40);
-    set(LM.LEFT_WRIST, 0.40, 0.48 - (1 - leftUp) * 0.12);
-    set(LM.RIGHT_WRIST, 0.60, 0.48 - leftUp * 0.12);
+    set(LM.LEFT_KNEE, 0.44, 0.68 - leftDrive * 0.22);
+    set(LM.LEFT_ANKLE, 0.44, 0.84 - leftDrive * 0.20);
+    set(LM.RIGHT_KNEE, 0.56, 0.68 - rightDrive * 0.22);
+    set(LM.RIGHT_ANKLE, 0.56, 0.84 - rightDrive * 0.20);
+    set(LM.LEFT_ELBOW, 0.38, 0.41);
+    set(LM.RIGHT_ELBOW, 0.62, 0.41);
+    set(LM.LEFT_WRIST, 0.39, 0.50 - rightDrive * 0.14);
+    set(LM.RIGHT_WRIST, 0.61, 0.50 - leftDrive * 0.14);
   } else if (exerciseId === 'plank') {
-    const breath = wave * 0.01;
-    set(LM.LEFT_ANKLE, 0.23, 0.80);
-    set(LM.RIGHT_ANKLE, 0.23, 0.80);
-    set(LM.LEFT_KNEE, 0.36, 0.72 + breath);
-    set(LM.RIGHT_KNEE, 0.36, 0.72 + breath);
-    set(LM.LEFT_HIP, 0.50, 0.64 + breath);
-    set(LM.RIGHT_HIP, 0.50, 0.64 + breath);
-    set(LM.LEFT_SHOULDER, 0.67, 0.56 + breath);
-    set(LM.RIGHT_SHOULDER, 0.67, 0.56 + breath);
-    set(LM.NOSE, 0.74, 0.51 + breath);
-    set(LM.LEFT_ELBOW, 0.67, 0.79);
-    set(LM.RIGHT_ELBOW, 0.67, 0.79);
+    const breath = wave * 0.008;
+    set(LM.LEFT_ANKLE, 0.22, 0.79);
+    set(LM.RIGHT_ANKLE, 0.22, 0.79);
+    set(LM.LEFT_KNEE, 0.35, 0.71 + breath);
+    set(LM.RIGHT_KNEE, 0.35, 0.71 + breath);
+    set(LM.LEFT_HIP, 0.49, 0.63 + breath);
+    set(LM.RIGHT_HIP, 0.49, 0.63 + breath);
+    set(LM.LEFT_SHOULDER, 0.66, 0.55 + breath);
+    set(LM.RIGHT_SHOULDER, 0.66, 0.55 + breath);
+    set(LM.NOSE, 0.74, 0.50 + breath);
+    set(LM.LEFT_ELBOW, 0.66, 0.79);
+    set(LM.RIGHT_ELBOW, 0.66, 0.79);
     set(LM.LEFT_WRIST, 0.76, 0.79);
     set(LM.RIGHT_WRIST, 0.76, 0.79);
   } else if (exerciseId === 'wall_sit') {
-    const shift = wave * 0.01;
-    set(LM.NOSE, 0.34, 0.33 + shift);
-    set(LM.LEFT_SHOULDER, 0.32, 0.42 + shift);
-    set(LM.RIGHT_SHOULDER, 0.32, 0.42 + shift);
-    set(LM.LEFT_HIP, 0.32, 0.63 + shift);
-    set(LM.RIGHT_HIP, 0.32, 0.63 + shift);
+    const shift = wave * 0.008;
+    set(LM.NOSE, 0.32, 0.32 + shift);
+    set(LM.LEFT_SHOULDER, 0.31, 0.41 + shift);
+    set(LM.RIGHT_SHOULDER, 0.31, 0.41 + shift);
+    set(LM.LEFT_HIP, 0.31, 0.63 + shift);
+    set(LM.RIGHT_HIP, 0.31, 0.63 + shift);
     set(LM.LEFT_KNEE, 0.52, 0.63 + shift);
     set(LM.RIGHT_KNEE, 0.52, 0.63 + shift);
-    set(LM.LEFT_ANKLE, 0.52, 0.85);
-    set(LM.RIGHT_ANKLE, 0.52, 0.85);
-    set(LM.LEFT_ELBOW, 0.39, 0.53 + shift);
-    set(LM.RIGHT_ELBOW, 0.39, 0.53 + shift);
-    set(LM.LEFT_WRIST, 0.47, 0.58 + shift);
-    set(LM.RIGHT_WRIST, 0.47, 0.58 + shift);
+    set(LM.LEFT_ANKLE, 0.52, 0.84);
+    set(LM.RIGHT_ANKLE, 0.52, 0.84);
+    set(LM.LEFT_ELBOW, 0.39, 0.52 + shift);
+    set(LM.RIGHT_ELBOW, 0.39, 0.52 + shift);
+    set(LM.LEFT_WRIST, 0.47, 0.57 + shift);
+    set(LM.RIGHT_WRIST, 0.47, 0.57 + shift);
   } else if (exerciseId === 'sit_ups') {
-    const curl = wave;
-    const sX = 0.28 + curl * 0.23;
-    const sY = 0.77 - curl * 0.28;
-    set(LM.LEFT_HIP, 0.46, 0.78);
-    set(LM.RIGHT_HIP, 0.46, 0.78);
-    set(LM.LEFT_SHOULDER, sX, sY);
-    set(LM.RIGHT_SHOULDER, sX, sY);
-    set(LM.NOSE, sX + 0.02 - (1 - curl) * 0.06, sY - 0.07);
-    set(LM.LEFT_ELBOW, sX + 0.09, sY - 0.03);
-    set(LM.RIGHT_ELBOW, sX + 0.09, sY - 0.03);
-    set(LM.LEFT_WRIST, sX + 0.14, sY + 0.01);
-    set(LM.RIGHT_WRIST, sX + 0.14, sY + 0.01);
-    set(LM.LEFT_KNEE, 0.61, 0.59);
-    set(LM.RIGHT_KNEE, 0.61, 0.59);
-    set(LM.LEFT_ANKLE, 0.72, 0.82);
-    set(LM.RIGHT_ANKLE, 0.72, 0.82);
+    // True constant-length torso arc around hip on the mat
+    const hx = 0.46;
+    const hy = 0.77;
+    const torsoLen = 0.25;
+    const angle = Math.PI - 0.14 - wave * 1.12; // lying almost flat -> sitting upright
+    const sx = hx + Math.cos(angle) * torsoLen;
+    const sy = hy - Math.sin(angle) * torsoLen;
+    const nx = hx + Math.cos(angle) * (torsoLen + 0.09);
+    const ny = hy - Math.sin(angle) * (torsoLen + 0.09);
+    set(LM.LEFT_HIP, hx, hy);
+    set(LM.RIGHT_HIP, hx, hy);
+    set(LM.LEFT_SHOULDER, sx, sy);
+    set(LM.RIGHT_SHOULDER, sx, sy);
+    set(LM.NOSE, nx, ny);
+    set(LM.LEFT_ELBOW, sx + 0.06, sy - 0.05);
+    set(LM.RIGHT_ELBOW, sx + 0.06, sy - 0.05);
+    set(LM.LEFT_WRIST, nx + 0.02, ny - 0.01);
+    set(LM.RIGHT_WRIST, nx + 0.02, ny - 0.01);
+    set(LM.LEFT_KNEE, 0.61, 0.57);
+    set(LM.RIGHT_KNEE, 0.61, 0.57);
+    set(LM.LEFT_ANKLE, 0.74, 0.81);
+    set(LM.RIGHT_ANKLE, 0.74, 0.81);
   } else if (exerciseId === 'mountain_climbers') {
-    const drive = wave;
-    set(LM.LEFT_ANKLE, 0.24 + drive * 0.29, 0.81 - drive * 0.12);
-    set(LM.LEFT_KNEE, 0.37 + drive * 0.21, 0.71 - drive * 0.07);
-    set(LM.RIGHT_ANKLE, 0.24, 0.82);
-    set(LM.RIGHT_KNEE, 0.37, 0.72);
+    // Alternating left & right knee drives toward chest!
+    set(LM.LEFT_ANKLE, 0.22 + leftDrive * 0.28, 0.81 - leftDrive * 0.12);
+    set(LM.LEFT_KNEE, 0.36 + leftDrive * 0.21, 0.70 - leftDrive * 0.09);
+    set(LM.RIGHT_ANKLE, 0.22 + rightDrive * 0.28, 0.81 - rightDrive * 0.12);
+    set(LM.RIGHT_KNEE, 0.36 + rightDrive * 0.21, 0.70 - rightDrive * 0.09);
     set(LM.LEFT_HIP, 0.49, 0.61);
     set(LM.RIGHT_HIP, 0.49, 0.61);
-    set(LM.LEFT_SHOULDER, 0.67, 0.49);
-    set(LM.RIGHT_SHOULDER, 0.67, 0.49);
-    set(LM.NOSE, 0.74, 0.43);
-    set(LM.LEFT_ELBOW, 0.68, 0.66);
-    set(LM.RIGHT_ELBOW, 0.68, 0.66);
-    set(LM.LEFT_WRIST, 0.68, 0.82);
-    set(LM.RIGHT_WRIST, 0.68, 0.82);
+    set(LM.LEFT_SHOULDER, 0.66, 0.49);
+    set(LM.RIGHT_SHOULDER, 0.66, 0.49);
+    set(LM.NOSE, 0.74, 0.42);
+    set(LM.LEFT_ELBOW, 0.67, 0.66);
+    set(LM.RIGHT_ELBOW, 0.67, 0.66);
+    set(LM.LEFT_WRIST, 0.67, 0.82);
+    set(LM.RIGHT_WRIST, 0.67, 0.82);
   } else if (exerciseId === 'calf_raises') {
-    const lift = wave * 0.055;
-    set(LM.NOSE, 0.5, 0.20 - lift);
-    set(LM.LEFT_SHOULDER, 0.42, 0.29 - lift);
-    set(LM.RIGHT_SHOULDER, 0.58, 0.29 - lift);
-    set(LM.LEFT_HIP, 0.44, 0.53 - lift);
-    set(LM.RIGHT_HIP, 0.56, 0.53 - lift);
-    set(LM.LEFT_KNEE, 0.44, 0.70 - lift * 0.85);
-    set(LM.RIGHT_KNEE, 0.56, 0.70 - lift * 0.85);
-    set(LM.LEFT_ANKLE, 0.44, 0.85 - lift * 0.7);
-    set(LM.RIGHT_ANKLE, 0.56, 0.85 - lift * 0.7);
-    set(LM.LEFT_ELBOW, 0.38, 0.43 - lift);
-    set(LM.RIGHT_ELBOW, 0.62, 0.43 - lift);
-    set(LM.LEFT_WRIST, 0.38, 0.55 - lift);
-    set(LM.RIGHT_WRIST, 0.62, 0.55 - lift);
+    const lift = wave * 0.065;
+    set(LM.NOSE, 0.5, 0.19 - lift);
+    set(LM.LEFT_SHOULDER, 0.42, 0.28 - lift);
+    set(LM.RIGHT_SHOULDER, 0.58, 0.28 - lift);
+    set(LM.LEFT_HIP, 0.44, 0.52 - lift);
+    set(LM.RIGHT_HIP, 0.56, 0.52 - lift);
+    set(LM.LEFT_KNEE, 0.44, 0.68 - lift * 0.9);
+    set(LM.RIGHT_KNEE, 0.56, 0.68 - lift * 0.9);
+    set(LM.LEFT_ANKLE, 0.44, 0.83 - lift * 0.85);
+    set(LM.RIGHT_ANKLE, 0.56, 0.83 - lift * 0.85);
+    set(LM.LEFT_ELBOW, 0.37, 0.42 - lift);
+    set(LM.RIGHT_ELBOW, 0.63, 0.42 - lift);
+    set(LM.LEFT_WRIST, 0.37, 0.54 - lift);
+    set(LM.RIGHT_WRIST, 0.63, 0.54 - lift);
   } else {
     // shoulder_press
     const press = wave;
-    set(LM.NOSE, 0.5, 0.23);
-    set(LM.LEFT_SHOULDER, 0.41, 0.33);
-    set(LM.RIGHT_SHOULDER, 0.59, 0.33);
-    set(LM.LEFT_HIP, 0.43, 0.59);
-    set(LM.RIGHT_HIP, 0.57, 0.59);
-    set(LM.LEFT_KNEE, 0.43, 0.77);
-    set(LM.RIGHT_KNEE, 0.57, 0.77);
-    set(LM.LEFT_ANKLE, 0.43, 0.86);
-    set(LM.RIGHT_ANKLE, 0.57, 0.86);
-    set(LM.LEFT_ELBOW, 0.31 + press * 0.08, 0.36 - press * 0.14);
-    set(LM.RIGHT_ELBOW, 0.69 - press * 0.08, 0.36 - press * 0.14);
-    set(LM.LEFT_WRIST, 0.31 + press * 0.09, 0.21 - press * 0.14);
-    set(LM.RIGHT_WRIST, 0.69 - press * 0.09, 0.21 - press * 0.14);
+    set(LM.NOSE, 0.5, 0.21);
+    set(LM.LEFT_SHOULDER, 0.41, 0.32);
+    set(LM.RIGHT_SHOULDER, 0.59, 0.32);
+    set(LM.LEFT_HIP, 0.43, 0.57);
+    set(LM.RIGHT_HIP, 0.57, 0.57);
+    set(LM.LEFT_KNEE, 0.43, 0.73);
+    set(LM.RIGHT_KNEE, 0.57, 0.73);
+    set(LM.LEFT_ANKLE, 0.43, 0.84);
+    set(LM.RIGHT_ANKLE, 0.57, 0.84);
+    set(LM.LEFT_ELBOW, 0.30 + press * 0.08, 0.35 - press * 0.14);
+    set(LM.RIGHT_ELBOW, 0.70 - press * 0.08, 0.35 - press * 0.14);
+    set(LM.LEFT_WRIST, 0.30 + press * 0.09, 0.20 - press * 0.14);
+    set(LM.RIGHT_WRIST, 0.70 - press * 0.09, 0.20 - press * 0.14);
   }
 
   return lm;

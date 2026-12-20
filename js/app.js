@@ -7,6 +7,7 @@ import {
   loadPoseLandmarker,
   drawPoseOverlay,
   drawHumanDemoFigure,
+  drawFramingSilhouette,
   getVideoDrawRect,
   generateDemoPose,
   isPoseModelCached,
@@ -34,8 +35,6 @@ import {
   getDaySummary,
   getRecentDays,
   getCurrentStreak,
-  loadSampleWeekData,
-  exportSessionsToCSV,
   exportAllDataJSON,
   importAllDataJSON
 } from './storage.js';
@@ -47,12 +46,10 @@ import {
   computeBadges,
   renderHeatmapHTML,
   shareWorkoutStoryCard,
+  shareDaySummaryCard,
   loadTheme,
   saveAndApplyTheme,
   applyTheme,
-  loadReminder,
-  saveReminder,
-  checkDailyReminder,
   checkForGitHubUpdate
 } from './features.js';
 import { buildSessionReport, renderReportHTML, formatDuration } from './report.js';
@@ -60,9 +57,7 @@ import {
   initAndroidShell,
   nativeHaptic,
   setNativeKeepAwake,
-  setupBackGesture,
-  syncNativeDailyReminder,
-  sendTestReminderNotification
+  setupBackGesture
 } from './android.js';
 import {
   setSoundEnabled,
@@ -87,11 +82,18 @@ import {
   playTestCheer
 } from './sound.js';
 
-const VIEW_ORDER = ['today', 'history', 'settings'];
+const VIEW_ORDER = ['today', 'exercises', 'history', 'settings', 'about'];
 
 // App state
 const state = {
   view: 'today',
+  lastTabView: 'today',
+  exerciseCategory: 'all',
+  exerciseSearch: '',
+  expandedExercises: new Set(),
+  cameraTrackStartMs: 0,
+  outOfFrameSinceMs: 0,
+  autoPausedByFrame: false,
   profile: loadProfile(),
   targets: loadTargets(),
   sessions: loadSessions(),
@@ -182,6 +184,9 @@ function switchView(viewName, { fromBack = false } = {}) {
   const movingLeft = prevIdx !== -1 && nextIdx !== -1 && nextIdx < prevIdx;
 
   state.view = viewName;
+  if (viewName !== 'live') {
+    state.lastTabView = viewName;
+  }
   $$('.nav-tab').forEach((btn) => {
     const active = btn.dataset.view === viewName;
     btn.classList.toggle('is-active', active);
@@ -199,6 +204,7 @@ function switchView(viewName, { fromBack = false } = {}) {
   }
 
   if (viewName === 'today') renderTodayView();
+  if (viewName === 'exercises') renderTodayView();
   if (viewName === 'live') syncLiveSelectors();
   if (viewName === 'history') renderHistoryView();
   if (viewName === 'settings') renderSettingsForm();
@@ -406,6 +412,11 @@ function openRestTimer(seconds = 45, onDone = null) {
   const updateUI = () => {
     $('#restSecondsLeft').textContent = String(state.restRemainingSec);
     setRingProgress($('#restRingCircle'), (state.restRemainingSec / state.restTotalSec) * 100, 477.52);
+    const breathEl = $('#restBreathLabel');
+    if (breathEl) {
+      const elapsed = state.restTotalSec - state.restRemainingSec;
+      breathEl.textContent = (elapsed % 8) < 4 ? 'Inhale…' : 'Exhale…';
+    }
   };
   updateUI();
   modal.classList.remove('is-hidden');
@@ -457,9 +468,30 @@ function openRoutineBuilder() {
   backNav?.pushLayer();
 }
 
+/* ---------------- Water Intake Mini Tracker ---------------- */
+const WATER_GOAL = 8;
+function waterStorageKey(dateKey = toDateKey()) {
+  const pid = state.profile?.id || 'default';
+  return `garryfit_water_${pid}_${dateKey}`;
+}
+function loadWaterCount(dateKey = toDateKey()) {
+  return Math.max(0, Number(localStorage.getItem(waterStorageKey(dateKey)) || 0));
+}
+function saveWaterCount(count, dateKey = toDateKey()) {
+  localStorage.setItem(waterStorageKey(dateKey), String(Math.max(0, Math.min(20, count))));
+}
+function renderWaterCard() {
+  const count = loadWaterCount();
+  const txt = $('#waterCountText');
+  const bar = $('#waterBarFill');
+  if (txt) txt.textContent = `${count} / ${WATER_GOAL} glasses`;
+  if (bar) bar.style.width = `${Math.min(100, (count / WATER_GOAL) * 100)}%`;
+}
+
 /* ---------------- View 1: Today Plan ---------------- */
 function renderTodayView() {
   renderRoutinesStrip();
+  renderWaterCard();
   state.sessions = loadSessions();
   const todayKey = toDateKey();
   const summary = getDaySummary(todayKey, state.sessions);
@@ -496,55 +528,79 @@ function renderTodayView() {
   $('#todayFormText').textContent = summary.avgFormScore ? `Avg form: ${summary.avgFormScore}%` : 'Avg form: —';
 
   const grid = $('#exerciseGrid');
-  grid.innerHTML = EXERCISES.map((ex, idx) => {
+  const q = (state.exerciseSearch || '').trim().toLowerCase();
+  const cat = state.exerciseCategory || 'all';
+  const filtered = EXERCISES.filter((ex) => {
+    const isHoldEx = Boolean(ex.isHold || ex.trackingMode === 'plank' || ex.trackingMode === 'wall_sit');
+    const matchCat = cat === 'all' || (cat === 'Holds' ? isHoldEx : ex.category === cat);
+    const matchQuery = !q ||
+      ex.name.toLowerCase().includes(q) ||
+      ex.category.toLowerCase().includes(q) ||
+      ex.muscles.some((m) => m.toLowerCase().includes(q));
+    return matchCat && matchQuery;
+  });
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `<div class="ex-empty-msg">No exercises match "${q || cat}". Try clearing your search.</div>`;
+    return;
+  }
+
+  grid.innerHTML = filtered.map((ex, idx) => {
     const target = Number(state.targets[ex.id] || ex.defaultTarget);
     const done = summary.byExercise[ex.id] || 0;
     const isDone = done >= target;
+    const isHoldEx = Boolean(ex.isHold || ex.trackingMode === 'plank' || ex.trackingMode === 'wall_sit');
     const pct = Math.min(100, Math.round((done / Math.max(1, target)) * 100));
     const estCal = estimateCalories(ex, target, target * 2.4, state.profile.weightKg);
+    const isExpanded = state.expandedExercises.has(ex.id);
 
     return `
-      <article class="card ex-card ${isDone ? 'is-done' : ''}" style="--accent:${ex.accent};--stagger-i:${idx}">
-        <div class="ex-card-top">
+      <article class="card ex-card ${isDone ? 'is-done' : ''} ${isExpanded ? 'is-expanded' : ''}" style="--accent:${ex.accent};--stagger-i:${idx}">
+        <div class="ex-card-header-tap" data-toggle-ex="${ex.id}" role="button" tabindex="0" aria-expanded="${isExpanded}">
           <div class="ex-title-group">
             <div class="ex-icon" style="color:${ex.accent};border-color:${ex.accent}44;background:${ex.accent}18">
               ${ex.icon}
             </div>
             <div>
               <h3>${ex.name}</h3>
-              <div class="ex-meta">${ex.category} · ${ex.difficulty} · MET ${ex.met}</div>
+              <div class="ex-meta">${ex.category} · ${ex.difficulty} · ~${estCal.toFixed(1)} kcal</div>
             </div>
           </div>
-          <span class="ex-status-tag ${isDone ? 'done' : ''}">${isDone ? 'Done' : `${done}/${target}`}</span>
-        </div>
-
-        <div class="ex-target-row">
-          <div>
-            <span class="stat-label">${ex.trackingMode === 'hold' ? 'Target Secs' : 'Target Reps'}</span>
-            <div class="ex-est-cal">~${estCal.toFixed(1)} kcal</div>
-          </div>
-          <div class="stepper">
-            <button type="button" data-step="-5" data-ex="${ex.id}" title="Decrease target">−</button>
-            <input type="number" min="1" max="200" value="${target}" data-target-input="${ex.id}" aria-label="${ex.name} target reps" />
-            <button type="button" data-step="5" data-ex="${ex.id}" title="Increase target">+</button>
+          <div class="ex-header-right">
+            <span class="ex-status-tag ${isDone ? 'done' : ''}">${isDone ? 'Done' : `${done}/${target}`}</span>
+            <span class="ex-expand-btn" aria-hidden="true">⌄</span>
           </div>
         </div>
 
-        <div class="ex-prog-wrap">
-          <div class="ex-prog-labels">
-            <span>Today's Progress</span>
-            <strong>${pct}%</strong>
+        <div class="ex-details">
+          <div class="ex-target-row">
+            <div>
+              <span class="stat-label">${isHoldEx ? 'Target Secs' : 'Target Reps'}</span>
+              <div class="ex-est-cal">MET ${ex.met} · ~${estCal.toFixed(1)} kcal</div>
+            </div>
+            <div class="stepper">
+              <button type="button" data-step="-5" data-ex="${ex.id}" title="Decrease target">−</button>
+              <input type="number" min="1" max="200" value="${target}" data-target-input="${ex.id}" aria-label="${ex.name} target reps" />
+              <button type="button" data-step="5" data-ex="${ex.id}" title="Increase target">+</button>
+            </div>
           </div>
-          <div class="ex-prog-track">
-            <div class="ex-prog-fill" style="width:${pct}%;background:${ex.accent}"></div>
+
+          <div class="ex-prog-wrap">
+            <div class="ex-prog-labels">
+              <span>Today's Progress</span>
+              <strong>${pct}%</strong>
+            </div>
+            <div class="ex-prog-track">
+              <div class="ex-prog-fill" style="width:${pct}%;background:${ex.accent}"></div>
+            </div>
           </div>
-        </div>
 
-        <div class="ex-muscles">
-          ${ex.muscles.map((m) => `<span class="muscle-chip">${m}</span>`).join('')}
-        </div>
+          <div class="ex-muscles">
+            ${ex.muscles.map((m) => `<span class="muscle-chip">${m}</span>`).join('')}
+          </div>
 
-        <p class="ex-tip">${ex.cameraTip}</p>
+          <p class="ex-tip">${ex.cameraTip}</p>
+        </div>
 
         <div class="ex-actions">
           <button type="button" class="btn btn-secondary btn-sm" data-view-demo="${ex.id}" title="Watch animated form demo">Demo</button>
@@ -920,7 +976,8 @@ function openExerciseDemoModal(exId) {
       accentColor: ex.accent,
       exerciseId: ex.id,
       phaseT,
-      demoReps: repNum
+      demoReps: repNum,
+      heroSkin: state.profile.heroSkin || 'crimson'
     });
     const pill = $('#exDemoPhasePill');
     if (pill) pill.textContent = getDemoPhaseLabel(ex, phaseT);
@@ -1054,7 +1111,8 @@ function playIntroDemoOverlay(ex, durationMs = 5200) {
         accentColor: ex.accent,
         exerciseId: ex.id,
         phaseT,
-        demoReps: repIdx
+        demoReps: repIdx,
+        heroSkin: state.profile.heroSkin || 'crimson'
       });
 
       if (phaseEl) {
@@ -1208,7 +1266,7 @@ async function startCameraTracking() {
   // Run the quick exercise demo OVER the open camera while AI model loads in parallel
   const modelPromise = loadPoseLandmarker((msg) => {
     setAiStatus(msg, 'is-warn');
-  }, { preferLite: Boolean(state.profile.liteModel) }).then(
+  }).then(
     (landmarker) => ({ ok: true, landmarker }),
     (err) => ({ ok: false, err })
   );
@@ -1239,10 +1297,13 @@ async function startCameraTracking() {
   setAiStatus('AI Tracking Live', 'is-live');
   state.running = true;
   state.lastVideoTime = -1;
+  state.cameraTrackStartMs = performance.now();
+  state.outOfFrameSinceMs = 0;
+  state.autoPausedByFrame = false;
   startSessionTimer();
 
   const video = $('#webcamVideo');
-  const minIntervalMs = state.profile.liteMode && isMobileDevice() ? 66 : 33; // ~15 FPS lite mobile / ~30 FPS desktop
+  const minIntervalMs = 33; // ~30 FPS
   const loop = () => {
     if (!state.running || state.mode !== 'camera') return;
     const nowMs = performance.now();
@@ -1258,6 +1319,26 @@ async function startCameraTracking() {
       const videoAspect = video.videoHeight > 0 ? video.videoWidth / video.videoHeight : 1;
 
       if (!state.countdownActive) {
+        const isFloorEx = ['pushups', 'plank', 'sit_ups', 'mountain_climbers'].includes(ex.id);
+        const showInitialSilhouette = (nowMs - state.cameraTrackStartMs) < 3200;
+
+        // Auto-pause / resume voice cue when user steps out of camera frame
+        if (!landmarks) {
+          if (!state.outOfFrameSinceMs) state.outOfFrameSinceMs = nowMs;
+          if (!state.autoPausedByFrame && (nowMs - state.outOfFrameSinceMs) > 3500) {
+            state.autoPausedByFrame = true;
+            setAiStatus('Paused — step in frame', 'is-warn');
+            speak('Paused — step back into view');
+          }
+        } else {
+          state.outOfFrameSinceMs = 0;
+          if (state.autoPausedByFrame) {
+            state.autoPausedByFrame = false;
+            setAiStatus('AI Tracking Live', 'is-live');
+            speak('Resuming');
+          }
+        }
+
         const out = state.counter.update(landmarks, nowMs, videoAspect);
         drawPoseOverlay(ctx, width, height, landmarks, {
           accentColor: ex.accent,
@@ -1268,6 +1349,16 @@ async function startCameraTracking() {
           darkBg: false,
           videoRect
         });
+        if (showInitialSilhouette || state.autoPausedByFrame || !landmarks) {
+          drawFramingSilhouette(
+            ctx,
+            width,
+            height,
+            ex.accent,
+            isFloorEx,
+            state.autoPausedByFrame ? 'Paused — step back into view' : 'Align your full body inside guide'
+          );
+        }
         updateLiveHUD(out.metricText, out.phase, out.cue, out.goodForm);
         // Eyes-free audio feedback: depth-reached soft tick & rate-limited posture warning
         if (out.phase !== state.lastObservedPhase) {
@@ -1571,12 +1662,8 @@ function renderSettingsForm() {
   $('#profVoice').checked = Boolean(p.voiceEnabled);
   $('#profSound').checked = Boolean(p.soundEnabled);
   $('#profVibrate').checked = Boolean(p.vibrateEnabled);
-  $('#profLiteMode').checked = Boolean(p.liteMode);
-  const lmEl = $('#profLiteModel');
-  if (lmEl) lmEl.checked = Boolean(p.liteModel);
   $('#profMirror').checked = Boolean(p.mirrorCamera);
   syncThemeControls();
-  syncReminderControls();
   const verEl = $('#appVersionText');
   if (verEl) verEl.textContent = `v${APP_VERSION}`;
   refreshOfflineAiBadge();
@@ -1589,14 +1676,10 @@ function syncThemeControls() {
   $$('#accentSwatches .swatch').forEach((sw) => {
     sw.classList.toggle('is-active', sw.dataset.accent === theme.accent);
   });
-}
-
-function syncReminderControls() {
-  const rem = loadReminder();
-  const en = $('#remEnabled');
-  const tm = $('#remTime');
-  if (en) en.checked = Boolean(rem.enabled);
-  if (tm) tm.value = rem.time || '18:30';
+  const activeSkin = state.profile.heroSkin || 'crimson';
+  $$('#heroSkinSwatches .skin-chip').forEach((chip) => {
+    chip.classList.toggle('is-active', chip.dataset.skin === activeSkin);
+  });
 }
 
 async function runUpdateCheck(silent = false) {
@@ -1649,42 +1732,7 @@ function bindEvents() {
   // Header quick profile switcher button
   $('#btnOpenProfileSwitch').addEventListener('click', () => switchView('settings'));
 
-  // Temp / Guest Profiles Manager
-  $('#profileList').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-switch-profile]');
-    if (!btn) return;
-    const id = btn.dataset.switchProfile;
-    if (id === state.profile.id) return;
-    setActiveProfile(id);
-    reloadActiveProfileData();
-    showToast(`Switched to ${state.profile.name}`);
-  });
-
-  $('#btnNewTempProfile').addEventListener('click', () => {
-    $('#newProfileForm').classList.remove('is-hidden');
-    $('#newProfName').focus();
-  });
-
-  $('#btnCancelNewProfile').addEventListener('click', () => {
-    $('#newProfileForm').classList.add('is-hidden');
-    $('#newProfileForm').reset();
-  });
-
-  $('#newProfileForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const created = createTempProfile({
-      name: $('#newProfName').value,
-      weightKg: $('#newProfWeight').value,
-      dailyCalorieGoal: $('#newProfGoal').value,
-      isTemp: $('#newProfIsTemp').checked
-    });
-    $('#newProfileForm').classList.add('is-hidden');
-    $('#newProfileForm').reset();
-    reloadActiveProfileData();
-    showToast(`Created temp profile: ${created.name}`);
-  });
-
-  $('#btnResetTodayProgress').addEventListener('click', () => {
+  $('#btnResetTodayProgress')?.addEventListener('click', () => {
     if (confirm(`Reset today's logged reps for ${state.profile.name}?`)) {
       clearTodaySessions();
       state.sessions = loadSessions();
@@ -1718,7 +1766,7 @@ function bindEvents() {
     try {
       await preloadPoseModelForOffline((status) => {
         badge.textContent = status;
-      }, Boolean(state.profile.liteModel));
+      });
       await refreshOfflineAiBadge();
       showToast('AI Pose Model cached! Works offline now.');
     } catch (err) {
@@ -1746,12 +1794,12 @@ function bindEvents() {
     btn.addEventListener('click', () => switchView(btn.dataset.view));
   });
 
-  // Back button inside Live Tracker (since Track tab is removed)
+  // Back button inside Live Tracker (returns to previous tab)
   $('#btnBackFromLive')?.addEventListener('click', () => {
     if (state.running || state.mode === 'camera' || state.introDemoCancel) {
       stopLiveEngine(true);
     }
-    switchView('today', { fromBack: true });
+    switchView(state.lastTabView || 'today', { fromBack: true });
   });
 
   // Hero quick buttons
@@ -1862,51 +1910,46 @@ function bindEvents() {
     showToast(`Accent: ${sw.dataset.accent}`);
   });
 
-  // Daily Reminder (syncs native Android AlarmManager when inside APK + foreground fallback)
-  const applyReminderSchedule = async (rem) => {
-    saveReminder(rem);
-    const res = await syncNativeDailyReminder(rem.enabled, rem.time);
-    const hint = $('#remStatusHint');
-    if (res.native) {
-      if (res.ok) {
-        if (hint) hint.textContent = rem.enabled ? `Daily alarm set for ${rem.time}` : 'Reminder turned off';
-        showToast(rem.enabled ? `Alarm set for ${rem.time} (works when closed!)` : 'Reminder turned off');
-      } else {
-        if (hint) hint.textContent = 'Allow Notifications permission in Android Settings';
-        showToast('Please allow Notifications permission');
-      }
-    } else {
-      if (hint) hint.textContent = rem.enabled ? `Scheduled ${rem.time} (in-app/PWA)` : 'Reminder turned off';
-      showToast(rem.enabled ? `Daily reminder set for ${rem.time}` : 'Reminder turned off');
-    }
-  };
+  // Demo Hero Suit Skin picker
+  $('#heroSkinSwatches')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-skin]');
+    if (!chip) return;
+    const skin = chip.dataset.skin;
+    state.profile = saveProfile({ ...state.profile, heroSkin: skin });
+    syncThemeControls();
+    const names = { crimson: 'Crimson Hero', stealth: 'Stealth Ninja', volt: 'Volt Striker' };
+    showToast(`Demo suit: ${names[skin] || skin}`);
+  });
 
-  $('#remEnabled')?.addEventListener('change', async (e) => {
-    const rem = loadReminder();
-    rem.enabled = e.target.checked;
-    rem.lastFiredDate = '';
-    if (rem.enabled && 'Notification' in window && Notification.permission === 'default') {
-      try { await Notification.requestPermission(); } catch { /* ignore */ }
-    }
-    await applyReminderSchedule(rem);
-  });
-  $('#remTime')?.addEventListener('change', async (e) => {
-    const rem = loadReminder();
-    rem.time = e.target.value || '18:30';
-    rem.lastFiredDate = '';
-    if (rem.enabled) await applyReminderSchedule(rem);
-    else saveReminder(rem);
-  });
-  $('#btnTestReminder')?.addEventListener('click', async () => {
-    const res = await sendTestReminderNotification();
-    if (res.ok) {
+  // Water Intake Mini Tracker
+  $('#btnWaterPlus')?.addEventListener('click', () => {
+    const next = Math.min(20, loadWaterCount() + 1);
+    saveWaterCount(next);
+    renderWaterCard();
+    playTap();
+    if (next === WATER_GOAL) {
       playMilestone();
-      showToast(res.native ? 'Test notification arriving in 2s!' : 'Test notification sent!');
-    } else {
-      playMilestone();
-      vibrate([60, 40, 80]);
-      showToast('Reminder chime test! Install latest APK for background alerts.');
+      showToast('Daily water goal reached! 💧');
     }
+  });
+  $('#btnWaterMinus')?.addEventListener('click', () => {
+    const next = Math.max(0, loadWaterCount() - 1);
+    saveWaterCount(next);
+    renderWaterCard();
+    playTap();
+  });
+
+  // Exercise Search & Category Filters
+  $('#exerciseCatPills')?.addEventListener('click', (e) => {
+    const pill = e.target.closest('[data-cat]');
+    if (!pill) return;
+    state.exerciseCategory = pill.dataset.cat;
+    $$('#exerciseCatPills .cat-pill').forEach((p) => p.classList.toggle('is-active', p === pill));
+    renderTodayView();
+  });
+  $('#exerciseSearchInput')?.addEventListener('input', (e) => {
+    state.exerciseSearch = e.target.value || '';
+    renderTodayView();
   });
 
   // Full JSON Backup & Restore
@@ -1944,6 +1987,15 @@ function bindEvents() {
       const delta = Number(stepBtn.dataset.step);
       const cur = Number(state.targets[id] || getExerciseById(id).defaultTarget);
       setExerciseTarget(id, cur + delta);
+      renderTodayView();
+      return;
+    }
+
+    const toggleBtn = e.target.closest('[data-toggle-ex]');
+    if (toggleBtn) {
+      const id = toggleBtn.dataset.toggleEx;
+      if (state.expandedExercises.has(id)) state.expandedExercises.delete(id);
+      else state.expandedExercises.add(id);
       renderTodayView();
       return;
     }
@@ -2057,44 +2109,6 @@ function bindEvents() {
       $('#webcamVideo').classList.toggle('is-mirrored', shouldMirrorVideo());
       showToast(`Switched to ${state.facingMode === 'user' ? 'front' : 'back'} camera`);
     }
-  });
-
-  // PWA Install buttons
-  const triggerInstall = async () => {
-    if (state.deferredInstallPrompt) {
-      state.deferredInstallPrompt.prompt();
-      const choice = await state.deferredInstallPrompt.userChoice;
-      if (choice?.outcome === 'accepted') {
-        $('#btnInstallApp').classList.add('is-hidden');
-        $('#installBanner').classList.add('is-hidden');
-        showToast('GarryFit AI installed!');
-      }
-      state.deferredInstallPrompt = null;
-    } else {
-      showToast('iPhone: tap Share → Add to Home Screen');
-    }
-  };
-  $('#btnInstallApp').addEventListener('click', triggerInstall);
-  $('#btnBannerInstall').addEventListener('click', triggerInstall);
-  $('#btnDismissInstall').addEventListener('click', () => {
-    $('#installBanner').classList.add('is-hidden');
-    sessionStorage.setItem('fitcount_install_dismissed', '1');
-  });
-
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    state.deferredInstallPrompt = e;
-    $('#btnInstallApp').classList.remove('is-hidden');
-    if (!sessionStorage.getItem('fitcount_install_dismissed')) {
-      $('#installBannerHint').textContent = 'One tap to add GarryFit AI to your home screen.';
-      $('#installBanner').classList.remove('is-hidden');
-    }
-  });
-
-  window.addEventListener('appinstalled', () => {
-    $('#btnInstallApp').classList.add('is-hidden');
-    $('#installBanner').classList.add('is-hidden');
-    showToast('App installed on home screen!');
   });
 
   document.addEventListener('visibilitychange', () => {
@@ -2211,32 +2225,30 @@ function bindEvents() {
     showToast('Entry deleted');
   });
 
-  $('#btnLoadSample').addEventListener('click', () => {
-    loadSampleWeekData(state.profile.weightKg);
-    state.selectedHistoryDate = toDateKey(new Date(Date.now() - 86400000));
-    renderHistoryView();
-    renderTodayView();
-    showToast('Sample 5-day history loaded!');
-  });
-
-  $('#btnExportCsv').addEventListener('click', () => {
-    if (state.sessions.length === 0) {
-      showToast('No sessions to export yet');
+  $('#btnShareDayCard')?.addEventListener('click', async () => {
+    const summary = getDaySummary(state.selectedHistoryDate, state.sessions);
+    if (summary.sessionCount === 0) {
+      showToast('No workouts logged for this day yet');
       return;
     }
-    exportSessionsToCSV(state.sessions, state.profile.name);
-    showToast('CSV exported!');
+    const res = await shareDaySummaryCard(state.selectedHistoryDate, summary, state.profile.name || 'Athlete');
+    if (res === 'shared') showToast('Daily summary image shared!');
+    else if (res === 'downloaded') showToast('Summary image saved! Ready to post.');
+    else showToast('Could not create summary image');
   });
 
-  $('#btnClearHistory').addEventListener('click', () => {
-    if (state.sessions.length === 0) return;
-    if (confirm('Clear all saved workout history? This cannot be undone.')) {
+  $('#btnResetHistory')?.addEventListener('click', () => {
+    if (state.sessions.length === 0) {
+      showToast('Log is already empty');
+      return;
+    }
+    if (confirm('Reset all saved workout history? This cannot be undone.')) {
       clearAllSessions();
       state.sessions = [];
       state.selectedHistoryDate = toDateKey();
       renderHistoryView();
       renderTodayView();
-      showToast('Workout log cleared');
+      showToast('Workout log reset');
     }
   });
 
@@ -2270,8 +2282,6 @@ function bindEvents() {
       voiceEnabled: $('#profVoice').checked,
       soundEnabled: $('#profSound').checked,
       vibrateEnabled: $('#profVibrate').checked,
-      liteMode: $('#profLiteMode').checked,
-      liteModel: Boolean($('#profLiteModel')?.checked),
       mirrorCamera: $('#profMirror').checked
     });
     $('#profileSaveMsg').textContent = 'Saved!';
@@ -2290,15 +2300,6 @@ function bindEvents() {
 function setupPWA() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
-  }
-
-  // Friendly hint for iOS Safari users (iOS does not fire beforeinstallprompt)
-  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-  const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-  if (isIOS && !isStandalone && !sessionStorage.getItem('fitcount_install_dismissed')) {
-    $('#installBannerHint').textContent = 'On iPhone: tap Share → Add to Home Screen for instant app launch.';
-    $('#btnBannerInstall').classList.add('is-hidden');
-    $('#installBanner').classList.remove('is-hidden');
   }
 }
 
@@ -2346,13 +2347,11 @@ function initAndroidNavigation() {
         showToast('Camera stopped');
         return true;
       }
-      // 4. Close new temp profile inline form if open
-      const newForm = $('#newProfileForm');
-      if (newForm && !newForm.classList.contains('is-hidden')) {
-        newForm.classList.add('is-hidden');
+      // 4. Return from Live Tracker to previous tab, or from secondary tab to Today
+      if (state.view === 'live') {
+        switchView(state.lastTabView || 'today', { fromBack: true });
         return true;
       }
-      // 5. Return to Today tab from any secondary tab
       if (state.view !== 'today') {
         switchView('today', { fromBack: true });
         return true;
@@ -2392,11 +2391,6 @@ function init() {
   setupPWA();
   refreshOfflineAiBadge();
   maybeShowWelcomeModal();
-  setInterval(() => checkDailyReminder((msg) => {
-    playMilestone();
-    vibrate([70, 50, 120]);
-    showToast(msg);
-  }), 15000);
   setTimeout(() => runUpdateCheck(true), 4000);
 }
 
