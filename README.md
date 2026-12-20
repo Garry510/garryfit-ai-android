@@ -1,103 +1,143 @@
-# GarryFit AI — Live Exercise Counter & Daily Workout Tracker (PWA)
+# GarryFit AI — Android Live Workout Counter
 
 <p align="center">
   <img src="./icons/logo-full.svg" alt="GarryFit AI Logo" width="280" />
 </p>
 
 <p align="center">
-  <strong>Live Demo:</strong>
-  <a href="https://garryfit-ai.netlify.app">https://garryfit-ai.netlify.app</a>
+  <strong>Version:</strong> <code>v2.0.1</code> &nbsp;·&nbsp;
+  <strong>Platform:</strong> Android (Capacitor) &nbsp;·&nbsp;
+  <strong>Live-Sync Mirror:</strong> <a href="https://garry510.github.io/garryfit-ai-android/">garry510.github.io/garryfit-ai-android</a>
 </p>
 
-A lightweight, mobile-first, offline-ready **Progressive Web App (PWA)** that tracks **7 bodyweight & strength exercises live via your phone or laptop camera**, counts reps in real time using MediaPipe Pose Landmarker (100% in the browser — no video is uploaded), saves day-wise progress privately per device, and generates instant workout reports.
+A lightweight, fast, offline-first **Android workout tracker** powered by on-device **MediaPipe Pose Landmarker**. Count reps in real time using your phone camera (100% private — no video leaves your device), follow animated demos, track daily progress, and stay consistent with personalized daily reminders.
 
 ---
 
-## Live App
-Try it directly in your browser or install it on your phone:
-**[https://garryfit-ai.netlify.app](https://garryfit-ai.netlify.app)**
+## Key Features
 
-> *(Replace the link above with your exact Netlify URL if you use a different site name.)*
+### 12 AI-Tracked Exercises
+- **Upper Body:** Push-Ups, Bicep Curls, Shoulder Press
+- **Lower Body:** Squats, Lunges, Calf Raises, Wall Sit
+- **Core:** Plank, Sit-Ups
+- **Cardio:** Jumping Jacks, High Knees, Mountain Climbers
 
-### Install on Mobile
-- **Android (Chrome):** Open the live link → tap **Install** (or menu `⋮` → **Install app / Add to Home screen**).
-- **iPhone (Safari):** Open the live link → tap **Share (`↑`)** → **Add to Home Screen**.
-- **Use AI Offline:** While on Wi-Fi, open **Profile → Save AI for Offline** once so live camera tracking works even without internet.
+### 5-Tab Mobile UI
+- **Today:** Daily goal ring, calories burned, active time, streak counter, **Water Intake mini tracker** (8-glass goal), and **Guided Workout Routines**.
+- **Exercises:** Search bar, category filter pills (`All`, `Upper Body`, `Lower Body`, `Core`, `Cardio`, `Holds`), and compact collapsible cards with **Demo** and **Start Live** buttons.
+- **Log:** 7-day interactive chart, 35-day activity heatmap, per-day session breakdown, **Share Post Image** (lightweight PNG summary card), and a **Reset** button.
+- **Profile:** Minimal single-profile setup (weight, height, age, daily calorie goal), **Demo Hero Suit selector** (*Crimson*, *Stealth*, *Volt*), **3× Customizable Daily Notification Times** with a **Test** button, Light/Dark theme + accent colors, JSON Backup/Restore, sound tests, and offline AI caching.
+- **About:** App overview, privacy & safety note, and creator links.
+
+### Live Camera, Sound & Android Experience
+- **Live Framing Guide:** Subtle body silhouette guide when starting a workout or stepping out of frame.
+- **Auto-Pause & Resume:** Automatically pauses and speaks *"Paused — step back into view"* if no body is detected for ~3.5 seconds, and resumes when you return.
+- **Native Android Text-to-Speech:** Speaks live rep counts (`1, 2, 3…`), *"Halfway there!"*, *"Last one!"*, and *"Target reached!"* using `@capacitor-community/text-to-speech`.
+- **Indian Classical & Tabla Sounds:** Pure WebAudio melodies inspired by *Raag Bhupali & Yaman* with warm synthesized tabla taps (zero external audio files).
+- **Animated Masked Hero Demos:** Crisp Canvas2D character demos with exercise props (gym mat, brick wall, dumbbells, alternating legs, toe-tilt).
+- **Rest Timer Breathing Circle:** Smooth `Inhale… / Exhale…` animation between routine sets.
+- **3× Daily Personalized Notifications:** Default **7:30 AM**, **1:30 PM**, and **7:00 PM** reminders with the GarryFit AI status-bar logo (`ic_stat_garryfit`) and your profile name — customizable in **Profile**.
+- **Android Native Handling:** Hardware/swipe back gesture support, Screen Wake Lock during workouts, native haptic vibration, and fast **Stale-While-Revalidate** caching.
 
 ---
 
-## Features
-- **7 Supported Exercises:** Push-Ups, Squats, Jumping Jacks, Lunges, Bicep Curls, High Knees, and Shoulder Press.
-- **Target Goal & Free Count (`∞`):** Set custom goals (`10`, `15`, `20`, etc.) or switch to **Free Count** to do unlimited reps until you tap **Stop & Report**.
-- **Quick Start Demo Overlay:** Shows a short animated form guide over the open camera right before each exercise begins (with a **Skip & Start Now** button).
-- **Uncropped Wide Camera View:** Defaults to full sensor FOV (`contain`) with aligned skeleton overlay, auto-minimum optical zoom, and **Front / Back** camera flip.
-- **Instant Workout Reports:** Calories burned (MET formula scaled by weight), active time, average pace, fastest/slowest rep, form quality score, estimated heart-rate zone, brisk-walk equivalent, and a rep-by-rep tempo chart.
-- **Personal & Temp Profiles (No Login):** Each phone/browser gets its own fresh profile starting from today's date onward, with support for multiple local profiles, streaks, day-wise charts, and CSV export.
-- **Offline-First PWA:** App shell, profiles, logs, reports, and manual `+1 Rep` counting work offline via Service Worker (`sw.js`), with optional cached AI model for offline camera tracking.
-- **Mobile Friendly:** Bottom tab navigation, portrait camera framing, 2×2 thumb-friendly controls, Screen Wake Lock, voice coaching, audio chimes, haptic vibration, and zero external font downloads.
+## Download & Install the Android APK
+
+1. Open the repository on GitHub: **[github.com/Garry510/garryfit-ai-android](https://github.com/Garry510/garryfit-ai-android)**
+2. Go to the **Actions** tab and click the latest green **Build Android APK** workflow run.
+3. Scroll to **Artifacts** and download **`GarryFit-AI-Android-APK`**.
+4. Unzip the file on your phone and tap **`GarryFit-AI-debug.apk`** to install *(allow "Install from unknown sources" if prompted)*.
+
+### Recommended Phone Settings (for reliable reminders)
+- **Notifications:** Allow notifications for **GarryFit AI** in Android Settings.
+- **Alarms & reminders:** Set to **Allowed** (Android 12+).
+- **Battery:** Set to **Unrestricted** so scheduled daily reminders arrive on time.
 
 ---
 
-## Installation Guide (Run Locally)
+## How Live-Sync Updates Work
+
+The Android app uses **Capacitor Live-Sync**, pointing to GitHub Pages:
+`https://garry510.github.io/garryfit-ai-android/`
+
+- **UI, CSS, JS, sounds, demos, exercises:** Push to `main` — once **Deploy GitHub Pages (Live-Sync)** completes, reopen the app online and changes load automatically (**no APK reinstall needed**).
+- **Native Android changes** *(app icon, splash screen, permissions, or Capacitor plugins)*: Download and install the newly built APK from **Actions → Build Android APK**.
+
+---
+
+## Run & Test Locally
 
 ### Prerequisites
-- [Node.js](https://nodejs.org/) (v18 or newer) — only used for the zero-dependency local static server (`server.js`). No `npm install` needed!
+- [Node.js](https://nodejs.org/) v18 or newer
 
 ### Steps
-1. **Clone this repository:**
-   ```bash
-   git clone https://github.com/Garry510/garryfit-ai.git
-   cd garryfit-ai
-   ```
-2. **Start the local server:**
-   - **Windows (one-click):** Double-click `start.bat`
-   - **Any OS (terminal):**
-     ```bash
-     node server.js
-     ```
-3. **Open in your browser:**
-   Visit `http://localhost:8080` in Chrome or Edge.
+```bash
+git clone https://github.com/Garry510/garryfit-ai-android.git
+cd garryfit-ai-android
+node server.js
+```
+Open **`http://localhost:8080`** in Chrome or Edge *(use `F12` → `Ctrl+Shift+M` for Mobile View)*.
 
-> A local server is required because modern browsers restrict webcam access (`getUserMedia`), Service Workers, and ES module imports over `file://` URLs.
+### Build the Web Bundle (`./www`)
+```bash
+npm install
+npm run build:www
+```
 
----
-
-## Deploy Your Own Copy on Netlify
-1. Fork or push this repository to your GitHub account.
-2. Sign in at [app.netlify.com](https://app.netlify.com) and click **Add new site → Import an existing project → GitHub**.
-3. Select the repository — `netlify.toml` automatically sets:
-   - **Publish directory:** `.`
-   - **Build command:** *(none required)*
-   - Required PWA headers for `sw.js` and `manifest.webmanifest`.
-4. Click **Deploy site** to get your own free `https://` URL (required for mobile camera access and PWA install).
-
-*(You can also drag and drop the repository folder directly at [app.netlify.com/drop](https://app.netlify.com/drop).)*
+### Build Android APK with GitHub Actions
+Push changes to `main` (or trigger **workflow_dispatch** in GitHub **Actions**). `.github/workflows/build-android-apk.yml` automatically:
+1. Prepares and minifies `./www`
+2. Runs `npx cap add android` and `npx cap sync android`
+3. Generates launcher icons, splash images, and the monochrome notification bar icon (`ic_stat_garryfit.png`)
+4. Adds required Android permissions (`CAMERA`, `INTERNET`, `WAKE_LOCK`, `VIBRATE`, `POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`)
+5. Compiles `GarryFit-AI-debug.apk` and uploads it as an artifact
 
 ---
 
 ## Project Structure
+
 ```text
-garryfit-ai/
-├── index.html              # Mobile-first PWA UI
-├── styles.css              # Responsive layout, bottom nav & camera HUD
-├── manifest.webmanifest    # Installable PWA metadata
-├── sw.js                   # Offline-first Service Worker (+ AI model caching)
-├── netlify.toml            # Netlify headers & SPA config
+garryfit-ai-android/
+├── index.html                  # 5-tab mobile UI shell
+├── styles.css                  # Responsive dark/light theme & animations
+├── manifest.webmanifest        # PWA metadata
+├── sw.js                       # Offline & stale-while-revalidate caching
+├── version.json                # Live-Sync version metadata (v2.0.1)
+├── capacitor.config.json       # Capacitor Live-Sync & plugin config
+├── package.json                # Capacitor & native plugin dependencies
+├── .github/workflows/
+│   ├── build-android-apk.yml   # Automated Android APK build
+│   └── deploy-pages.yml        # Automated GitHub Pages Live-Sync deploy
 ├── icons/
-│   ├── icon.svg            # App icon
-│   ├── icon-maskable.svg   # Android maskable icon
-│   └── logo-full.svg       # Horizontal GarryFit AI logo
+│   ├── icon.svg                # App launcher logo
+│   ├── icon-maskable.svg       # Adaptive Android icon
+│   ├── ic_stat_garryfit.svg    # Monochrome notification status-bar icon
+│   └── logo-full.svg           # Full GarryFit AI wordmark
 ├── js/
-│   ├── exercises.js        # 7 exercises & MET calorie formulas
-│   ├── pose.js             # MediaPipe Pose Landmarker, draw rects & offline cache
-│   ├── counter.js          # Rep counter state machine & form quality scorer
-│   ├── storage.js          # Multi-profile & day-wise localStorage manager
-│   ├── report.js           # Post-workout report & SVG tempo chart
-│   └── app.js              # Controller, Wake Lock, haptics & PWA install
-├── server.js               # Zero-dependency local static server
-├── start.bat               # Windows one-click launcher
-└── README.md               # This file
+│   ├── app.js                  # Main controller, navigation & workout flow
+│   ├── android.js              # Capacitor bridge (TTS, notifications, back gesture, haptics)
+│   ├── exercises.js            # 12 exercises & MET calorie formulas
+│   ├── pose.js                 # MediaPipe Pose, framing silhouette & animated hero demos
+│   ├── counter.js              # Rep counter state machine & posture scorer
+│   ├── sound.js                # Indian Raag & tabla WebAudio synthesizer
+│   ├── features.js             # Routines, badges, heatmap, PNG share card & Live-Sync checker
+│   ├── storage.js              # Local profile, targets & workout log persistence
+│   └── report.js               # Post-workout report & SVG tempo chart
+└── scripts/
+    └── prepare-www.mjs         # Lightweight ./www bundler
 ```
 
-## License
-Free to use, fork, and customize for personal or educational projects.
+---
+
+## Privacy & Safety
+- **100% On-Device AI:** Camera frames are processed locally on your device and are never uploaded.
+- **Local Data:** All profiles, logs, water tracking, and settings stay on your phone (export anytime via **Profile → Backup**).
+- **Fitness Note:** Focus on proper form and rest when needed.
+
+---
+
+## Creator
+Made with ❤️ by **Gaurav Tayade (Garry)**
+
+- **LinkedIn:** [linkedin.com/in/gaurav-tayade-0869861b5](https://www.linkedin.com/in/gaurav-tayade-0869861b5?utm_source=share_via&utm_content=profile&utm_medium=member_android)
+- **GitHub:** [github.com/Garry510](https://github.com/Garry510)
