@@ -56,6 +56,7 @@ import { buildSessionReport, renderReportHTML, formatDuration } from './report.j
 import {
   initAndroidShell,
   nativeHaptic,
+  nativeSpeak,
   setNativeKeepAwake,
   setupBackGesture
 } from './android.js';
@@ -152,6 +153,7 @@ function playCompleteChord() {
 
 function speak(text, force = false) {
   if (!state.profile.voiceEnabled && !force) return;
+  if (nativeSpeak(text)) return;
   if (!('speechSynthesis' in window)) return;
   try {
     window.speechSynthesis.cancel();

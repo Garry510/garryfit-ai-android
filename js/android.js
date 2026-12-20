@@ -88,6 +88,31 @@ export async function setNativeKeepAwake(enable) {
 }
 
 /**
+ * Speak text using Android's native TextToSpeech plugin (Capacitor)
+ * so counting ("1", "2"), "Halfway there!", "Paused", and "Target reached!"
+ * work reliably inside the installed Android APK.
+ * Returns true if handled natively, false to fall back to Web Speech API.
+ */
+export function nativeSpeak(text, { lang = 'en-IN', rate = 1.05, pitch = 1.0, volume = 1.0 } = {}) {
+  const TTS = getPlugin('TextToSpeech');
+  if (!TTS || !text) return false;
+  try {
+    TTS.stop?.().catch(() => {});
+    TTS.speak?.({
+      text: String(text),
+      lang,
+      rate,
+      pitch,
+      volume,
+      category: 'ambient'
+    }).catch(() => {});
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Exit Android app cleanly (used after double-back confirmation on home tab).
  */
 export function exitAndroidApp() {
