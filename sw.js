@@ -7,21 +7,21 @@
  *   live AI webcam tracking also works completely offline.
  */
 
-const CACHE_NAME = 'garryfit-ai-v40';
+const CACHE_NAME = 'garryfit-ai-v41';
 const MODEL_CACHE = 'garryfit-ai-model-v2';
 
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css',
-  './styles.css?v=40',
+  './styles.css?v=41',
   './manifest.webmanifest',
   './version.json',
   './icons/icon.svg',
   './icons/icon-maskable.svg',
   './icons/logo-full.svg',
   './js/app.js',
-  './js/app.js?v=40',
+  './js/app.js?v=41',
   './js/android.js',
   './js/sound.js',
   './js/features.js',
@@ -80,33 +80,43 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Offline-safe navigation fallback (network-first so mobile always gets latest updates!)
+  // Navigation: Stale-While-Revalidate so Android opens INSTANTLY from cache
+  // and silently refreshes index.html in the background for Live-Sync updates.
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', res.clone()));
-          }
-          return res;
-        })
-        .catch(() => caches.match('./index.html'))
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match('./index.html');
+        const networkFetch = fetch(req)
+          .then((res) => {
+            if (res && res.ok) cache.put('./index.html', res.clone());
+            return res;
+          })
+          .catch(() => null);
+        return cached || (await networkFetch) || caches.match('./index.html');
+      })
     );
     return;
   }
 
-  // Same-origin app shell: network-first when online (prevents stale CSS/logo mismatch),
-  // instant cache fallback when offline
+  // Always check network first for version.json so update checker stays accurate
+  if (url.pathname.endsWith('/version.json')) {
+    event.respondWith(fetch(req).catch(() => caches.match(req)));
+    return;
+  }
+
+  // Same-origin app shell: instant Stale-While-Revalidate (~10ms loads on Android!)
   if (url.origin === self.location.origin) {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, res.clone()));
-          }
-          return res;
-        })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(req);
+        const networkFetch = fetch(req)
+          .then((res) => {
+            if (res && res.ok) cache.put(req, res.clone());
+            return res;
+          })
+          .catch(() => null);
+        return cached || (await networkFetch) || caches.match('./index.html');
+      })
     );
   }
 });

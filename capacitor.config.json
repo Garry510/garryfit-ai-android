@@ -25,7 +25,7 @@
       "overlaysWebView": false
     },
     "SplashScreen": {
-      "launchShowDuration": 900,
+      "launchShowDuration": 350,
       "launchAutoHide": true,
       "backgroundColor": "#070c16",
       "showSpinner": false,
