@@ -132,9 +132,26 @@ function parseHHMM(val, fallback) {
   return { hour, minute };
 }
 
+const REMINDER_CHANNEL_ID = 'garryfit_reminders_v2';
+
+async function ensureReminderChannel(LN) {
+  try {
+    await LN.createChannel?.({
+      id: REMINDER_CHANNEL_ID,
+      name: 'Workout Reminders',
+      description: 'Daily morning, afternoon, and evening GarryFit AI reminders',
+      importance: 4, // HIGH — shows in status bar & heads-up notification panel
+      visibility: 1, // PUBLIC
+      vibration: true,
+      lights: true,
+      lightColor: '#22c55e'
+    });
+  } catch { /* ignore on web / older Android */ }
+}
+
 /**
  * Schedule 3 daily personalized workout reminders on Android
- * with the GarryFit AI notification-bar logo (`ic_stat_garryfit`) and full-color large icon.
+ * with the GarryFit AI notification-bar logo (`ic_stat_garryfit`).
  * Defaults: 07:30, 13:30, 19:00 (customizable in Profile).
  */
 export async function scheduleDefaultDailyReminders(userName = 'Athlete', customTimes = null) {
@@ -153,6 +170,8 @@ export async function scheduleDefaultDailyReminders(userName = 'Athlete', custom
       return { native: true, ok: false, reason: 'denied' };
     }
 
+    await ensureReminderChannel(LN);
+
     await LN.cancel?.({
       notifications: DEFAULT_REMINDER_IDS.map((id) => ({ id }))
     }).catch(() => {});
@@ -161,40 +180,72 @@ export async function scheduleDefaultDailyReminders(userName = 'Athlete', custom
       notifications: [
         {
           id: 2001,
+          channelId: REMINDER_CHANNEL_ID,
           title: 'GarryFit AI · Morning Boost 💪',
           body: `Good morning, ${name}! Ready to start today's workout?`,
           schedule: { on: { hour: m.hour, minute: m.minute }, repeats: true, allowWhileIdle: true },
           smallIcon: 'ic_stat_garryfit',
-          largeIcon: 'ic_launcher',
-          iconColor: '#22c55e',
-          sound: 'default'
+          iconColor: '#22c55e'
         },
         {
           id: 2002,
+          channelId: REMINDER_CHANNEL_ID,
           title: 'GarryFit AI · Daily Check-In 🔥',
           body: `${name}, have you completed your daily goal yet?`,
           schedule: { on: { hour: a.hour, minute: a.minute }, repeats: true, allowWhileIdle: true },
           smallIcon: 'ic_stat_garryfit',
-          largeIcon: 'ic_launcher',
-          iconColor: '#22c55e',
-          sound: 'default'
+          iconColor: '#22c55e'
         },
         {
           id: 2003,
+          channelId: REMINDER_CHANNEL_ID,
           title: 'GarryFit AI · Streak Saver ⚡',
           body: `${name}, don't break your streak! Even 5 minutes counts today.`,
           schedule: { on: { hour: e.hour, minute: e.minute }, repeats: true, allowWhileIdle: true },
           smallIcon: 'ic_stat_garryfit',
-          largeIcon: 'ic_launcher',
-          iconColor: '#22c55e',
-          sound: 'default'
+          iconColor: '#22c55e'
         }
       ]
     });
     return { native: true, ok: true };
   } catch (err) {
     console.warn('Default daily reminders failed:', err);
-    return { native: true, ok: false, reason: 'error' };
+    return { native: true, ok: false, reason: String(err?.message || 'error') };
+  }
+}
+
+/**
+ * Send an immediate test notification (arrives in ~3 seconds) so users can verify
+ * Android notification permissions, channel, and status-bar icon immediately.
+ */
+export async function sendTestNotification(userName = 'Athlete') {
+  const LN = getPlugin('LocalNotifications');
+  const name = String(userName || 'Athlete').trim() || 'Athlete';
+  if (!LN) return { native: false, ok: false };
+
+  try {
+    const perm = await LN.requestPermissions?.();
+    if (perm?.display && perm.display !== 'granted') {
+      return { native: true, ok: false, reason: 'denied' };
+    }
+    await ensureReminderChannel(LN);
+    await LN.schedule({
+      notifications: [
+        {
+          id: 2099,
+          channelId: REMINDER_CHANNEL_ID,
+          title: 'GarryFit AI · Reminder Test 🔔',
+          body: `${name}, have you completed your daily goal yet?`,
+          schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true },
+          smallIcon: 'ic_stat_garryfit',
+          iconColor: '#22c55e'
+        }
+      ]
+    });
+    return { native: true, ok: true };
+  } catch (err) {
+    console.warn('Test notification failed:', err);
+    return { native: true, ok: false, reason: String(err?.message || 'error') };
   }
 }
 

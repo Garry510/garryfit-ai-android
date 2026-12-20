@@ -59,6 +59,7 @@ import {
   nativeSpeak,
   DEFAULT_REMINDER_TIMES,
   scheduleDefaultDailyReminders,
+  sendTestNotification,
   setNativeKeepAwake,
   setupBackGesture
 } from './android.js';
@@ -1930,6 +1931,17 @@ function bindEvents() {
     if ($('#remTimeEvening')) $('#remTimeEvening').value = times.evening;
     scheduleDefaultDailyReminders(state.profile.name || 'Athlete', times);
     showToast('Notification times reset to default');
+  });
+  $('#btnTestNotification')?.addEventListener('click', async () => {
+    const res = await sendTestNotification(state.profile.name || 'Athlete');
+    if (res.native && res.ok) {
+      playSaveSuccess();
+      showToast('Test notification coming in 3 seconds!');
+    } else if (res.reason === 'denied') {
+      showToast('Please enable Notifications in Android App Settings');
+    } else {
+      showToast('Test notification requires the Android APK');
+    }
   });
 
   // Theme & Accent Color Picker
