@@ -87,7 +87,7 @@ import {
   playTestCheer
 } from './sound.js';
 
-const VIEW_ORDER = ['today', 'live', 'history', 'settings'];
+const VIEW_ORDER = ['today', 'history', 'settings'];
 
 // App state
 const state = {
@@ -520,7 +520,7 @@ function renderTodayView() {
 
         <div class="ex-target-row">
           <div>
-            <span class="stat-label">Target Reps</span>
+            <span class="stat-label">${ex.trackingMode === 'hold' ? 'Target Secs' : 'Target Reps'}</span>
             <div class="ex-est-cal">~${estCal.toFixed(1)} kcal</div>
           </div>
           <div class="stepper">
@@ -543,6 +543,8 @@ function renderTodayView() {
         <div class="ex-muscles">
           ${ex.muscles.map((m) => `<span class="muscle-chip">${m}</span>`).join('')}
         </div>
+
+        <p class="ex-tip">${ex.cameraTip}</p>
 
         <div class="ex-actions">
           <button type="button" class="btn btn-secondary btn-sm" data-view-demo="${ex.id}" title="Watch animated form demo">Demo</button>
@@ -1742,6 +1744,14 @@ function bindEvents() {
   // Nav tabs
   $$('.nav-tab').forEach((btn) => {
     btn.addEventListener('click', () => switchView(btn.dataset.view));
+  });
+
+  // Back button inside Live Tracker (since Track tab is removed)
+  $('#btnBackFromLive')?.addEventListener('click', () => {
+    if (state.running || state.mode === 'camera' || state.introDemoCancel) {
+      stopLiveEngine(true);
+    }
+    switchView('today', { fromBack: true });
   });
 
   // Hero quick buttons

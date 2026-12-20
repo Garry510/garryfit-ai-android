@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=20" />
+  <link rel="stylesheet" href="./styles.css?v=21" />
 </head>
 <body>
   <div class="app-shell">
@@ -51,10 +51,6 @@
         <button class="nav-tab is-active" data-view="today" role="tab" aria-selected="true">
           <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
           <span>Today</span>
-        </button>
-        <button class="nav-tab" data-view="live" role="tab" aria-selected="false">
-          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
-          <span>Track</span>
         </button>
         <button class="nav-tab" data-view="history" role="tab" aria-selected="false">
           <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>
@@ -182,6 +178,7 @@
           <div class="camera-column">
             <div class="card camera-card">
               <div class="camera-top-bar">
+                <button type="button" class="btn btn-secondary btn-sm btn-back-live" id="btnBackFromLive" title="Back to exercises">← Back</button>
                 <div class="live-ex-selector">
                   <label for="liveExerciseSelect" class="sr-only">Choose exercise</label>
                   <select id="liveExerciseSelect" class="select-input"></select>
@@ -729,6 +726,6 @@
   <!-- TOAST -->
   <div class="toast is-hidden" id="toastMsg"></div>
 
-  <script type="module" src="./js/app.js?v=20"></script>
+  <script type="module" src="./js/app.js?v=21"></script>
 </body>
 </html>
