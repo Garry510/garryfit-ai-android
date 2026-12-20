@@ -27,6 +27,7 @@ function defaultSettings(overrides = {}) {
     vibrateEnabled: true,
     mirrorCamera: true,
     heroSkin: 'crimson',
+    reminderTimes: { morning: '07:30', afternoon: '13:30', evening: '19:00' },
     ...overrides
   };
 }

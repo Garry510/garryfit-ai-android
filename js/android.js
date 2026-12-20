@@ -114,16 +114,38 @@ export function nativeSpeak(text, { lang = 'en-IN', rate = 1.05, pitch = 1.0, vo
 
 const DEFAULT_REMINDER_IDS = [2001, 2002, 2003];
 
+export const DEFAULT_REMINDER_TIMES = {
+  morning: '07:30',
+  afternoon: '13:30',
+  evening: '19:00'
+};
+
+function parseHHMM(val, fallback) {
+  const raw = String(val || fallback || '07:30');
+  const [hStr, mStr] = raw.split(':');
+  const hour = Math.max(0, Math.min(23, Number(hStr)));
+  const minute = Math.max(0, Math.min(59, Number(mStr)));
+  if (Number.isNaN(hour) || Number.isNaN(minute)) {
+    const [fh, fm] = fallback.split(':').map(Number);
+    return { hour: fh, minute: fm };
+  }
+  return { hour, minute };
+}
+
 /**
- * Schedule 3 default daily personalized workout reminders on Android
+ * Schedule 3 daily personalized workout reminders on Android
  * with the GarryFit AI notification-bar logo (`ic_stat_garryfit`) and full-color large icon.
- * Safe to call on app launch and whenever the user updates their profile name.
+ * Defaults: 07:30, 13:30, 19:00 (customizable in Profile).
  */
-export async function scheduleDefaultDailyReminders(userName = 'Athlete') {
+export async function scheduleDefaultDailyReminders(userName = 'Athlete', customTimes = null) {
   const LN = getPlugin('LocalNotifications');
   if (!LN) return { native: false, ok: false };
 
   const name = String(userName || 'Athlete').trim() || 'Athlete';
+  const t = { ...DEFAULT_REMINDER_TIMES, ...(customTimes || {}) };
+  const m = parseHHMM(t.morning, DEFAULT_REMINDER_TIMES.morning);
+  const a = parseHHMM(t.afternoon, DEFAULT_REMINDER_TIMES.afternoon);
+  const e = parseHHMM(t.evening, DEFAULT_REMINDER_TIMES.evening);
 
   try {
     const perm = await LN.requestPermissions?.();
@@ -141,7 +163,7 @@ export async function scheduleDefaultDailyReminders(userName = 'Athlete') {
           id: 2001,
           title: 'GarryFit AI · Morning Boost 💪',
           body: `Good morning, ${name}! Ready to start today's workout?`,
-          schedule: { on: { hour: 7, minute: 30 }, repeats: true, allowWhileIdle: true },
+          schedule: { on: { hour: m.hour, minute: m.minute }, repeats: true, allowWhileIdle: true },
           smallIcon: 'ic_stat_garryfit',
           largeIcon: 'ic_launcher',
           iconColor: '#22c55e',
@@ -151,7 +173,7 @@ export async function scheduleDefaultDailyReminders(userName = 'Athlete') {
           id: 2002,
           title: 'GarryFit AI · Daily Check-In 🔥',
           body: `${name}, have you completed your daily goal yet?`,
-          schedule: { on: { hour: 13, minute: 30 }, repeats: true, allowWhileIdle: true },
+          schedule: { on: { hour: a.hour, minute: a.minute }, repeats: true, allowWhileIdle: true },
           smallIcon: 'ic_stat_garryfit',
           largeIcon: 'ic_launcher',
           iconColor: '#22c55e',
@@ -161,7 +183,7 @@ export async function scheduleDefaultDailyReminders(userName = 'Athlete') {
           id: 2003,
           title: 'GarryFit AI · Streak Saver ⚡',
           body: `${name}, don't break your streak! Even 5 minutes counts today.`,
-          schedule: { on: { hour: 19, minute: 0 }, repeats: true, allowWhileIdle: true },
+          schedule: { on: { hour: e.hour, minute: e.minute }, repeats: true, allowWhileIdle: true },
           smallIcon: 'ic_stat_garryfit',
           largeIcon: 'ic_launcher',
           iconColor: '#22c55e',

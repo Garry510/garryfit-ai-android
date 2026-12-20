@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=39" />
+  <link rel="stylesheet" href="./styles.css?v=40" />
 </head>
 <body>
   <div class="app-shell">
@@ -449,26 +449,29 @@
             <h2>Active Profile Settings</h2>
             <p class="muted">Editing <strong id="editingProfileLabel">Guest</strong> — used for personalized calories burned (MET formula) and heart-rate zone.</p>
             <form id="profileForm" class="form-grid">
-              <label class="field">
+              <label class="field field-full">
                 <span>Display Name</span>
                 <input type="text" id="profName" class="text-input" placeholder="Athlete" />
               </label>
-              <label class="field">
-                <span>Weight (kg)</span>
-                <input type="number" id="profWeight" inputmode="decimal" class="text-input" min="30" max="220" step="0.5" />
-              </label>
-              <label class="field">
-                <span>Height (cm)</span>
-                <input type="number" id="profHeight" inputmode="numeric" class="text-input" min="100" max="240" />
-              </label>
-              <label class="field">
-                <span>Age (years)</span>
-                <input type="number" id="profAge" inputmode="numeric" class="text-input" min="10" max="100" />
-              </label>
-              <label class="field field-full">
-                <span>Daily Calorie Burn Goal (kcal)</span>
-                <input type="number" id="profCalGoal" inputmode="numeric" class="text-input" min="20" max="3000" step="10" />
-              </label>
+
+              <div class="profile-stats-mini-grid field-full">
+                <label class="field mini-field">
+                  <span>Weight (kg)</span>
+                  <input type="number" id="profWeight" inputmode="decimal" class="text-input mini-input" min="30" max="220" step="0.5" />
+                </label>
+                <label class="field mini-field">
+                  <span>Height (cm)</span>
+                  <input type="number" id="profHeight" inputmode="numeric" class="text-input mini-input" min="100" max="240" />
+                </label>
+                <label class="field mini-field">
+                  <span>Age</span>
+                  <input type="number" id="profAge" inputmode="numeric" class="text-input mini-input" min="10" max="100" />
+                </label>
+                <label class="field mini-field">
+                  <span>Goal (kcal)</span>
+                  <input type="number" id="profCalGoal" inputmode="numeric" class="text-input mini-input" min="20" max="3000" step="10" />
+                </label>
+              </div>
 
               <div class="toggle-list field-full">
                 <label class="switch-row">
@@ -503,6 +506,29 @@
                 <span class="save-msg" id="profileSaveMsg"></span>
               </div>
             </form>
+          </div>
+
+          <div class="card notif-times-card" id="cardNotificationTimes">
+            <h2>Daily Notification Times</h2>
+            <p class="muted small-text">Customize when your 3 personalized reminders fire each day (default: 7:30 AM, 1:30 PM, 7:00 PM).</p>
+            <div class="notif-times-grid">
+              <label class="field mini-field">
+                <span>Morning</span>
+                <input type="time" id="remTimeMorning" class="text-input mini-input" value="07:30" />
+              </label>
+              <label class="field mini-field">
+                <span>Afternoon</span>
+                <input type="time" id="remTimeAfternoon" class="text-input mini-input" value="13:30" />
+              </label>
+              <label class="field mini-field">
+                <span>Evening</span>
+                <input type="time" id="remTimeEvening" class="text-input mini-input" value="19:00" />
+              </label>
+            </div>
+            <div class="form-actions" style="margin-top:10px">
+              <button type="button" class="btn btn-primary btn-sm" id="btnSaveReminderTimes">Save Times</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btnResetReminderTimes">Reset Default</button>
+            </div>
           </div>
 
           <div class="card how-it-works-card">
@@ -772,6 +798,6 @@
   <!-- TOAST -->
   <div class="toast is-hidden" id="toastMsg"></div>
 
-  <script type="module" src="./js/app.js?v=39"></script>
+  <script type="module" src="./js/app.js?v=40"></script>
 </body>
 </html>

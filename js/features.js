@@ -5,7 +5,7 @@
 import { getExerciseById } from './exercises.js';
 import { toDateKey } from './storage.js';
 
-export const APP_VERSION = '2.0.0';
+export const APP_VERSION = '2.0.1';
 export const GITHUB_UPDATE_URL = 'https://raw.githubusercontent.com/Garry510/garryfit-ai-android/main/version.json';
 
 const ROUTINES_KEY = 'garryfit_routines_v1';

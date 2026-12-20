@@ -57,6 +57,7 @@ import {
   initAndroidShell,
   nativeHaptic,
   nativeSpeak,
+  DEFAULT_REMINDER_TIMES,
   scheduleDefaultDailyReminders,
   setNativeKeepAwake,
   setupBackGesture
@@ -1667,9 +1668,20 @@ function renderSettingsForm() {
   $('#profVibrate').checked = Boolean(p.vibrateEnabled);
   $('#profMirror').checked = Boolean(p.mirrorCamera);
   syncThemeControls();
+  const rt = getReminderTimes();
+  const mEl = $('#remTimeMorning');
+  const aEl = $('#remTimeAfternoon');
+  const eEl = $('#remTimeEvening');
+  if (mEl) mEl.value = rt.morning;
+  if (aEl) aEl.value = rt.afternoon;
+  if (eEl) eEl.value = rt.evening;
   const verEl = $('#appVersionText');
   if (verEl) verEl.textContent = `v${APP_VERSION}`;
   refreshOfflineAiBadge();
+}
+
+function getReminderTimes() {
+  return { ...DEFAULT_REMINDER_TIMES, ...(state.profile?.reminderTimes || {}) };
 }
 
 function syncThemeControls() {
@@ -1723,7 +1735,7 @@ function bindEvents() {
     markFirstRunSetupDone();
     $('#welcomeModal').classList.add('is-hidden');
     reloadActiveProfileData();
-    scheduleDefaultDailyReminders(state.profile.name || 'Athlete');
+    scheduleDefaultDailyReminders(state.profile.name || 'Athlete', getReminderTimes());
     showToast(`Welcome, ${name}! Tracking starts today.`);
   });
 
@@ -1896,6 +1908,28 @@ function bindEvents() {
     if (!cell) return;
     state.selectedHistoryDate = cell.dataset.hmDate;
     renderHistoryView();
+  });
+
+  // Custom 3x Daily Notification Times
+  $('#btnSaveReminderTimes')?.addEventListener('click', () => {
+    const times = {
+      morning: $('#remTimeMorning')?.value || DEFAULT_REMINDER_TIMES.morning,
+      afternoon: $('#remTimeAfternoon')?.value || DEFAULT_REMINDER_TIMES.afternoon,
+      evening: $('#remTimeEvening')?.value || DEFAULT_REMINDER_TIMES.evening
+    };
+    state.profile = saveProfile({ ...state.profile, reminderTimes: times });
+    scheduleDefaultDailyReminders(state.profile.name || 'Athlete', times);
+    playSaveSuccess();
+    showToast(`Reminders updated: ${times.morning}, ${times.afternoon}, ${times.evening}`);
+  });
+  $('#btnResetReminderTimes')?.addEventListener('click', () => {
+    const times = { ...DEFAULT_REMINDER_TIMES };
+    state.profile = saveProfile({ ...state.profile, reminderTimes: times });
+    if ($('#remTimeMorning')) $('#remTimeMorning').value = times.morning;
+    if ($('#remTimeAfternoon')) $('#remTimeAfternoon').value = times.afternoon;
+    if ($('#remTimeEvening')) $('#remTimeEvening').value = times.evening;
+    scheduleDefaultDailyReminders(state.profile.name || 'Athlete', times);
+    showToast('Notification times reset to default');
   });
 
   // Theme & Accent Color Picker
@@ -2295,7 +2329,7 @@ function bindEvents() {
     const editLabel = $('#editingProfileLabel');
     if (editLabel) editLabel.textContent = state.profile.name || 'Guest';
     renderTodayView();
-    scheduleDefaultDailyReminders(state.profile.name || 'Athlete');
+    scheduleDefaultDailyReminders(state.profile.name || 'Athlete', getReminderTimes());
     playSaveSuccess();
     showToast('Profile saved');
   });
@@ -2396,7 +2430,7 @@ function init() {
   setupPWA();
   refreshOfflineAiBadge();
   maybeShowWelcomeModal();
-  scheduleDefaultDailyReminders(state.profile?.name || 'Athlete');
+  scheduleDefaultDailyReminders(state.profile?.name || 'Athlete', getReminderTimes());
   setTimeout(() => runUpdateCheck(true), 4000);
 }
 

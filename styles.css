@@ -2690,6 +2690,38 @@ html[data-theme="light"] .demo-modal-info {
     opacity: 0.95;
   }
 }
+
+/* ---------------- Compact Profile Metrics & Custom Notification Times ---------------- */
+.profile-stats-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.mini-field span {
+  font-size: 0.74rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.mini-input {
+  min-height: 36px !important;
+  padding: 6px 8px !important;
+  font-size: 0.9rem !important;
+  text-align: center;
+}
+.notif-times-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+@media (max-width: 520px) {
+  .profile-stats-mini-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .notif-times-grid {
+    grid-template-columns: 1fr;
+  }
+}
 @media (max-width: 520px) {
   .about-hero-card {
     flex-direction: column;

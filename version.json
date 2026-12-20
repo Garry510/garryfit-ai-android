@@ -1,6 +1,6 @@
 {
-  "version": "2.0.0",
-  "notes": "12 exercises (added Plank, Wall Sit, Sit-Ups, Mountain Climbers, Calf Raises), real-time posture warnings, Workout Routines, Rest Timer, Badges, 35-day Heatmap, Shareable Story Card, Themes, JSON Backup & GitHub Live-Sync!",
+  "version": "2.0.1",
+  "notes": "Exercises & About tabs, hero skins, Indian Raag & tabla sounds, native Android Text-to-Speech, 3 customizable daily reminders with app logo, water tracker, framing guide, Log share card & compact Profile!",
   "apkUrl": "https://github.com/Garry510/garryfit-ai-android/actions",
   "liveUrl": "https://garry510.github.io/garryfit-ai-android/"
 }
