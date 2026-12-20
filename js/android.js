@@ -112,6 +112,70 @@ export function nativeSpeak(text, { lang = 'en-IN', rate = 1.05, pitch = 1.0, vo
   }
 }
 
+const DEFAULT_REMINDER_IDS = [2001, 2002, 2003];
+
+/**
+ * Schedule 3 default daily personalized workout reminders on Android
+ * with the GarryFit AI notification-bar logo (`ic_stat_garryfit`) and full-color large icon.
+ * Safe to call on app launch and whenever the user updates their profile name.
+ */
+export async function scheduleDefaultDailyReminders(userName = 'Athlete') {
+  const LN = getPlugin('LocalNotifications');
+  if (!LN) return { native: false, ok: false };
+
+  const name = String(userName || 'Athlete').trim() || 'Athlete';
+
+  try {
+    const perm = await LN.requestPermissions?.();
+    if (perm?.display && perm.display !== 'granted') {
+      return { native: true, ok: false, reason: 'denied' };
+    }
+
+    await LN.cancel?.({
+      notifications: DEFAULT_REMINDER_IDS.map((id) => ({ id }))
+    }).catch(() => {});
+
+    await LN.schedule({
+      notifications: [
+        {
+          id: 2001,
+          title: 'GarryFit AI · Morning Boost 💪',
+          body: `Good morning, ${name}! Ready to start today's workout?`,
+          schedule: { on: { hour: 7, minute: 30 }, repeats: true, allowWhileIdle: true },
+          smallIcon: 'ic_stat_garryfit',
+          largeIcon: 'ic_launcher',
+          iconColor: '#22c55e',
+          sound: 'default'
+        },
+        {
+          id: 2002,
+          title: 'GarryFit AI · Daily Check-In 🔥',
+          body: `${name}, have you completed your daily goal yet?`,
+          schedule: { on: { hour: 13, minute: 30 }, repeats: true, allowWhileIdle: true },
+          smallIcon: 'ic_stat_garryfit',
+          largeIcon: 'ic_launcher',
+          iconColor: '#22c55e',
+          sound: 'default'
+        },
+        {
+          id: 2003,
+          title: 'GarryFit AI · Streak Saver ⚡',
+          body: `${name}, don't break your streak! Even 5 minutes counts today.`,
+          schedule: { on: { hour: 19, minute: 0 }, repeats: true, allowWhileIdle: true },
+          smallIcon: 'ic_stat_garryfit',
+          largeIcon: 'ic_launcher',
+          iconColor: '#22c55e',
+          sound: 'default'
+        }
+      ]
+    });
+    return { native: true, ok: true };
+  } catch (err) {
+    console.warn('Default daily reminders failed:', err);
+    return { native: true, ok: false, reason: 'error' };
+  }
+}
+
 /**
  * Exit Android app cleanly (used after double-back confirmation on home tab).
  */

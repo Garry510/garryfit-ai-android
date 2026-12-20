@@ -80,6 +80,15 @@ jobs:
             fi
           done
 
+          # Generate crisp monochrome notification status-bar icon (white on transparent)
+          mkdir -p "$RES/drawable"
+          rsvg-convert -w 96 -h 96 icons/ic_stat_garryfit.svg -o "$RES/drawable/ic_stat_garryfit.png"
+          for spec in "mdpi:24" "hdpi:36" "xhdpi:48" "xxhdpi:72" "xxxhdpi:96"; do
+            IFS=":" read -r dpi px <<< "$spec"
+            mkdir -p "$RES/drawable-$dpi"
+            rsvg-convert -w "$px" -h "$px" icons/ic_stat_garryfit.svg -o "$RES/drawable-$dpi/ic_stat_garryfit.png"
+          done
+
       - name: Configure Android permissions (Camera, WakeLock, Vibrate)
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"

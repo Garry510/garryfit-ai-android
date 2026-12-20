@@ -57,6 +57,7 @@ import {
   initAndroidShell,
   nativeHaptic,
   nativeSpeak,
+  scheduleDefaultDailyReminders,
   setNativeKeepAwake,
   setupBackGesture
 } from './android.js';
@@ -1722,6 +1723,7 @@ function bindEvents() {
     markFirstRunSetupDone();
     $('#welcomeModal').classList.add('is-hidden');
     reloadActiveProfileData();
+    scheduleDefaultDailyReminders(state.profile.name || 'Athlete');
     showToast(`Welcome, ${name}! Tracking starts today.`);
   });
 
@@ -2293,6 +2295,7 @@ function bindEvents() {
     const editLabel = $('#editingProfileLabel');
     if (editLabel) editLabel.textContent = state.profile.name || 'Guest';
     renderTodayView();
+    scheduleDefaultDailyReminders(state.profile.name || 'Athlete');
     playSaveSuccess();
     showToast('Profile saved');
   });
@@ -2393,6 +2396,7 @@ function init() {
   setupPWA();
   refreshOfflineAiBadge();
   maybeShowWelcomeModal();
+  scheduleDefaultDailyReminders(state.profile?.name || 'Athlete');
   setTimeout(() => runUpdateCheck(true), 4000);
 }
 

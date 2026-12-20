@@ -30,6 +30,10 @@
       "backgroundColor": "#070c16",
       "showSpinner": false,
       "androidScaleType": "CENTER_INSIDE"
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_garryfit",
+      "iconColor": "#22c55e"
     }
   }
 }
